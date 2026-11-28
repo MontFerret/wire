@@ -60,10 +60,12 @@ func TestDebugValueCountsAreDetached(t *testing.T) {
 		{named: proto.Int64(7), indexed: proto.Int64(0)},
 	} {
 		wire := &wirev1.DebugValue{Reference: uint64(math.MaxInt), NamedCount: counts.named, IndexedCount: counts.indexed}
+
 		got, err := convertDebugValue(wire)
 		if err != nil || got.Reference != debugger.ValueReference(math.MaxInt) {
 			t.Fatalf("value = %+v, %v", got, err)
 		}
+
 		for _, pair := range [][2]*int64{{counts.named, got.NamedCount}, {counts.indexed, got.IndexedCount}} {
 			source, snapshot := pair[0], pair[1]
 			if (source == nil) != (snapshot == nil) || source != nil && (source == snapshot || *source != *snapshot) {
