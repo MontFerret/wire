@@ -633,8 +633,9 @@ type DebugValue struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Type    string                 `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
 	Display string                 `protobuf:"bytes,2,opt,name=display,proto3" json:"display,omitempty"`
-	// Zero is a scalar or summary-only value. A positive value is expandable only
-	// within this debug session's current stopped state and becomes stale on resume.
+	// A scalar, summary-only value, or value with two explicit zero counts has
+	// reference zero. A positive reference is expandable only within this debug
+	// session's current stopped state and becomes stale on resume.
 	Reference uint64 `protobuf:"varint,3,opt,name=reference,proto3" json:"reference,omitempty"`
 	// Absent counts are unknown. Present counts are exact and nonnegative.
 	IndexedCount  *int64 `protobuf:"varint,4,opt,name=indexed_count,json=indexedCount,proto3,oneof" json:"indexed_count,omitempty"`

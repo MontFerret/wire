@@ -91,6 +91,7 @@ func New(runtime api.Runtime, options ...Option) (*Server, error) {
 		grpc.MaxSendMsgSize(configured.limits.MaxOutboundMessageBytes),
 		grpc.UnaryInterceptor(grpcserver.UnaryRecoveryInterceptor),
 		grpc.StreamInterceptor(grpcserver.StreamRecoveryInterceptor),
+		grpc.ChainUnaryInterceptor(grpcserver.VariablePageCompressionInterceptor),
 		grpc.ChainStreamInterceptor(grpcserver.OutputCompressionInterceptor),
 		grpc.ChainUnaryInterceptor(configured.unary...),
 		grpc.ChainStreamInterceptor(configured.stream...),

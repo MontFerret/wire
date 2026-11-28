@@ -143,17 +143,7 @@ func (d *debugSessionHandle) FrameLocals(ctx context.Context, frameIndex int) ([
 		return nil, decodeError(err)
 	}
 
-	result := make([]debugger.Variable, len(response.GetVariables()))
-	for i, value := range response.GetVariables() {
-		converted, err := convertVariable(value)
-		if err != nil {
-			return nil, err
-		}
-
-		result[i] = converted
-	}
-
-	return result, nil
+	return convertVariables(response.GetVariables())
 }
 
 // Variables requests one bounded page in the current stop. A short page ends the selected view.
@@ -187,14 +177,9 @@ func (d *debugSessionHandle) Variables(ctx context.Context, reference debugger.V
 		return nil, invalidDebuggerResponse("invalid variable page length")
 	}
 
-	result := make([]debugger.Variable, len(response.GetVariables()))
-	for i, value := range response.GetVariables() {
-		converted, err := convertVariable(value)
-		if err != nil {
-			return nil, err
-		}
-
-		result[i] = converted
+	result, err := convertVariables(response.GetVariables())
+	if err != nil {
+		return nil, err
 	}
 
 	if err := ctx.Err(); err != nil {
@@ -340,6 +325,10 @@ func convertDebugValue(value *wirev1.DebugValue) (debugger.Value, error) {
 		return debugger.Value{}, invalidDebuggerResponse("negative child count")
 	}
 
+	if reference != 0 && value.IndexedCount != nil && *value.IndexedCount == 0 && value.NamedCount != nil && *value.NamedCount == 0 {
+		return debugger.Value{}, invalidDebuggerResponse("known empty value has a reference")
+	}
+
 	result := debugger.Value{Type: value.GetType(), Display: value.GetDisplay(), Reference: reference}
 	if value.IndexedCount != nil {
 		result.IndexedCount = proto.Int64(value.GetIndexedCount())
@@ -440,8 +429,12 @@ func (d *debugSessionHandle) locals(ctx context.Context) ([]debugger.Variable, e
 		return nil, decodeError(err)
 	}
 
-	result := make([]debugger.Variable, len(response.GetVariables()))
-	for i, value := range response.GetVariables() {
+	return convertVariables(response.GetVariables())
+}
+
+func convertVariables(values []*wirev1.Variable) ([]debugger.Variable, error) {
+	result := make([]debugger.Variable, len(values))
+	for i, value := range values {
 		converted, err := convertVariable(value)
 		if err != nil {
 			return nil, err

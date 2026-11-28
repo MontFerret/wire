@@ -317,7 +317,9 @@ zero is never a request reference, and resume makes prior references stale.
 The retained debug session serializes one normalized Variables read with commands,
 checks its length before copying, and detaches count pointers before unlocking.
 Core commits its page and handles together. Wire then validates and measures the
-protobuf response. A failed delivery leaves the hosted stop and handles intact.
+protobuf response and sends it with identity compression. On the client, both
+the request context and the debug session lifetime bound delivery. A failed
+delivery leaves already published handles available while the stop lasts.
 Wire owns neither a child cache nor a reference table.
 
 The complete RPC and message contract, classification audit, and known Unified
@@ -529,10 +531,10 @@ objects remain behind the sanitization boundary.
 
 `WithTransportCredentials` passes validated non-nil host credentials to gRPC;
 without them, Wire provides no encryption or authentication. Host unary and
-stream middleware applies globally with recovery outermost, then the framed-output
-compression policy, host registration order, and Wire handlers. Empty lists are
-no-ops, nil entries fail construction,
-and captured lists are copied. Middleware contexts, metadata, and authenticated
+stream middleware applies globally with recovery outermost, then the compression
+policy for variable pages and framed output, host registration order, and Wire
+handlers. Empty lists are no-ops, nil entries fail construction, and captured
+lists are copied. Middleware contexts, metadata, and authenticated
 peer information retain gRPC semantics. Message/resource limits cannot be replaced
 through these options.
 

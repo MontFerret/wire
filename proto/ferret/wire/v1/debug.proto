@@ -139,8 +139,9 @@ message Breakpoint {
 message DebugValue {
   string type = 1;
   string display = 2;
-  // Zero is a scalar or summary-only value. A positive value is expandable only
-  // within this debug session's current stopped state and becomes stale on resume.
+  // A scalar, summary-only value, or value with two explicit zero counts has
+  // reference zero. A positive reference is expandable only within this debug
+  // session's current stopped state and becomes stale on resume.
   uint64 reference = 3;
   // Absent counts are unknown. Present counts are exact and nonnegative.
   optional int64 indexed_count = 4;

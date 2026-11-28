@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"math/rand/v2"
 	"reflect"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -13,11 +15,14 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/encoding/gzip"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/MontFerret/api"
 	"github.com/MontFerret/api/debugger"
+	"github.com/MontFerret/wire/client"
 	wirev1 "github.com/MontFerret/wire/gen/ferret/wire/v1"
 	"github.com/MontFerret/wire/server"
 	"github.com/MontFerret/wire/test/integration/harness"
@@ -27,7 +32,13 @@ func stoppedSpy(t *testing.T, behavior harness.DebuggerBehavior, options ...serv
 	t.Helper()
 	h := harness.New(t, harness.WithBehavior(harness.RuntimeBehavior{Plan: harness.PlanBehavior{Debugger: behavior}}), harness.WithServerOptions(options...))
 
-	plan, err := h.Runtime().CompileDebug(h.Context(), api.NewAnonymousSource("query"))
+	return h, startInspectionSession(t, h, h.Runtime())
+}
+
+func startInspectionSession(t *testing.T, h *harness.Harness, rt api.Runtime) debugger.Session {
+	t.Helper()
+
+	plan, err := rt.CompileDebug(h.Context(), api.NewAnonymousSource("query"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +56,7 @@ func stoppedSpy(t *testing.T, behavior harness.DebuggerBehavior, options ...serv
 		t.Fatal(err)
 	}
 
-	return h, session
+	return session
 }
 
 func TestVariablePageRoundTrip(t *testing.T) {
@@ -133,7 +144,10 @@ func TestHostedVariablePageFailures(t *testing.T) {
 		{"unsupported", errors.ErrUnsupported, nil, codes.Unimplemented},
 		{"canceled", context.Canceled, nil, codes.Canceled},
 		{"deadline", context.DeadlineExceeded, nil, codes.DeadlineExceeded},
-		{"too many", nil, make([]debugger.Variable, 2), codes.Internal},
+		{"too many", nil, make([]debugger.Variable, 3), codes.Internal},
+		{"expandable empty value", nil, []debugger.Variable{{Name: "first"}, {Value: debugger.Value{
+			Reference: 7, NamedCount: proto.Int64(0), IndexedCount: proto.Int64(0),
+		}}}, codes.Internal},
 		{"negative reference", nil, []debugger.Variable{{Value: debugger.Value{Reference: -1}}}, codes.Internal},
 		{"negative count", nil, []debugger.Variable{{Value: debugger.Value{NamedCount: proto.Int64(-1)}}}, codes.Internal},
 		{"malformed name", nil, []debugger.Variable{{Name: "\xff"}}, codes.Internal},
@@ -153,7 +167,7 @@ func TestHostedVariablePageFailures(t *testing.T) {
 				return tc.values, nil
 			}})
 
-			got, err := s.Variables(h.Context(), 1, debugger.VariablePage{Count: 1})
+			got, err := s.Variables(h.Context(), 1, debugger.VariablePage{Count: 2})
 			if got != nil || status.Code(err) != tc.code || tc.cause != nil && !errors.Is(err, tc.cause) || strings.Contains(err.Error(), "private") {
 				t.Fatalf("failure = %+v, %v", got, err)
 			}
@@ -215,29 +229,129 @@ func TestWireVariablePageValidation(t *testing.T) {
 	}
 }
 
+type gzipVariablesConn struct{ grpc.ClientConnInterface }
+
+func (c gzipVariablesConn) Invoke(ctx context.Context, method string, req, reply any, opts ...grpc.CallOption) error {
+	if method == wirev1.DebugService_Variables_FullMethodName {
+		opts = append(opts, grpc.UseCompressor(gzip.Name))
+	}
+
+	return c.ClientConnInterface.Invoke(ctx, method, req, reply, opts...)
+}
+
 func TestVariableResponseBudget(t *testing.T) {
-	name := strings.Repeat("x", 300)
-	size := proto.Size(&wirev1.VariablesResponse{Variables: []*wirev1.Variable{{Name: name, Value: &wirev1.DebugValue{}}}})
+	// A short, incompressible ASCII key makes gzip framing expand this protobuf.
+	key := make([]byte, 256)
+	random := rand.NewPCG(17, 29)
+	for i := range key {
+		key[i] = byte(random.Uint64() & 0x7f)
+	}
+
+	name := string(key)
+	size := proto.Size(&wirev1.VariablesResponse{Variables: []*wirev1.Variable{
+		{Name: "a", Value: &wirev1.DebugValue{}}, {Name: name, Value: &wirev1.DebugValue{}},
+	}})
+	earlyHeaders := func(ctx context.Context, req any, info *grpc.UnaryServerInfo, next grpc.UnaryHandler) (any, error) {
+		if info.FullMethod == wirev1.DebugService_Variables_FullMethodName {
+			if err := grpc.SendHeader(ctx, metadata.Pairs("early", "true")); err != nil {
+				return nil, err
+			}
+		}
+
+		return next(ctx, req)
+	}
+	behavior := harness.DebuggerBehavior{Variables: func(_ context.Context, _ debugger.ValueReference, page debugger.VariablePage) ([]debugger.Variable, error) {
+		children := []debugger.Variable{{Name: "a"}, {Name: name}}
+
+		return children[:min(page.Count, int64(len(children)))], nil
+	}}
 	for _, delta := range []int{-1, 0} {
 		limits := server.DefaultLimits()
 		limits.MaxOutboundMessageBytes = size + delta
-		h, s := stoppedSpy(t, harness.DebuggerBehavior{Variables: func(context.Context, debugger.ValueReference, debugger.VariablePage) ([]debugger.Variable, error) {
-			return []debugger.Variable{{Name: name}}, nil
-		}}, server.WithLimits(limits))
+		h := harness.New(t, harness.WithBehavior(harness.RuntimeBehavior{Plan: harness.PlanBehavior{Debugger: behavior}}),
+			harness.WithServerOptions(server.WithLimits(limits), server.WithUnaryInterceptors(earlyHeaders)))
 
-		got, err := s.Variables(h.Context(), 1, debugger.VariablePage{})
+		rt, err := client.From(h.Context(), gzipVariablesConn{h.Faults()})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		h.Own(rt)
+		s := startInspectionSession(t, h, rt)
+
+		got, err := s.Variables(h.Context(), 1, debugger.VariablePage{Count: 2})
 		if delta == 0 {
-			if err != nil || len(got) != 1 || got[0].Name != name {
+			if err != nil || len(got) != 2 || got[1].Name != name {
 				t.Fatalf("exact size = %v, %v", got, err)
 			}
 		} else if got != nil || status.Code(err) != codes.ResourceExhausted {
 			t.Fatalf("one byte over = %v, %v", got, err)
 		}
+
+		got, err = s.Variables(h.Context(), 1, debugger.VariablePage{Count: 1})
+		if err != nil || len(got) != 1 || got[0].Name != "a" {
+			t.Fatalf("smaller page = %v, %v", got, err)
+		}
+	}
+}
+
+func TestVariablePageCloseAfterPublication(t *testing.T) {
+	for _, mode := range []string{"release after close", "hold until canceled"} {
+		t.Run(mode, func(t *testing.T) {
+			h, s := stoppedSpy(t, harness.DebuggerBehavior{})
+			gate := h.Faults().Arm(wirev1.DebugService_Variables_FullMethodName, harness.Deliver)
+			defer gate.Deliver()
+
+			type result struct {
+				page []debugger.Variable
+				err  error
+			}
+			done := make(chan result, 1)
+			go func() {
+				page, err := s.Variables(h.Context(), 9, debugger.VariablePage{})
+				done <- result{page, err}
+			}()
+			harness.Await(t, gate.Committed)
+
+			if err := s.Close(); err != nil {
+				t.Fatal(err)
+			}
+
+			if mode == "release after close" {
+				gate.Deliver()
+			}
+
+			got := harness.Await(t, done)
+			if got.page != nil || !errors.Is(got.err, context.Canceled) {
+				t.Fatalf("closed during delivery = %v, %v", got.page, got.err)
+			}
+
+			if page, err := s.Variables(h.Context(), 9, debugger.VariablePage{}); page != nil || !errors.Is(err, client.ErrClosed) {
+				t.Fatalf("read after close = %v, %v", page, err)
+			}
+		})
+	}
+}
+
+func TestVariablePageCountPresence(t *testing.T) {
+	children := []debugger.Variable{
+		{Value: debugger.Value{Reference: 7, IndexedCount: proto.Int64(0)}},
+		{Value: debugger.Value{Reference: 8, NamedCount: proto.Int64(0)}},
+		{Value: debugger.Value{NamedCount: proto.Int64(0), IndexedCount: proto.Int64(0)}},
+		{Value: debugger.Value{NamedCount: proto.Int64(3), IndexedCount: proto.Int64(0)}},
+	}
+	h, s := stoppedSpy(t, harness.DebuggerBehavior{Variables: func(context.Context, debugger.ValueReference, debugger.VariablePage) ([]debugger.Variable, error) {
+		return children, nil
+	}})
+
+	got, err := s.Variables(h.Context(), 1, debugger.VariablePage{})
+	if err != nil || !reflect.DeepEqual(got, children) {
+		t.Fatalf("child descriptions = %+v, %v", got, err)
 	}
 }
 
 func TestVariablePageOperationLifetime(t *testing.T) {
-	for _, mode := range []string{"cancel", "deadline", "close", "disconnect", "resume"} {
+	for _, mode := range []string{"cancel", "deadline", "close", "disconnect"} {
 		t.Run(mode, func(t *testing.T) {
 			block := harness.NewBlock(t)
 			var calls atomic.Int32
@@ -278,22 +392,10 @@ func TestVariablePageOperationLifetime(t *testing.T) {
 				}
 			case "cancel":
 				cancel()
-			case "resume":
-				stepped := make(chan error, 1)
-				go func() { _, err := s.StepOver(h.Context()); stepped <- err }()
-				block.Release()
-
-				if err := harness.Await(t, stepped); err != nil {
-					t.Fatal(err)
-				}
 			}
 
 			err := harness.Await(t, read)
 			switch mode {
-			case "resume":
-				if err != nil {
-					t.Fatal(err)
-				}
 			case "disconnect":
 				if err == nil {
 					t.Fatal("read survived disconnect")
@@ -308,9 +410,7 @@ func TestVariablePageOperationLifetime(t *testing.T) {
 				}
 			}
 
-			if mode != "resume" {
-				harness.Await(t, block.Cancelled)
-			}
+			harness.Await(t, block.Cancelled)
 
 			if mode == "cancel" || mode == "deadline" {
 				if got, err := s.Variables(h.Context(), 1, debugger.VariablePage{}); err != nil || len(got) != 1 {
@@ -321,12 +421,65 @@ func TestVariablePageOperationLifetime(t *testing.T) {
 	}
 }
 
+func TestVariablePageSerializesResume(t *testing.T) {
+	block := harness.NewBlock(t)
+	stepArrived := make(chan struct{})
+	observe := func(host any, stream grpc.ServerStream, info *grpc.StreamServerInfo, next grpc.StreamHandler) error {
+		if info.FullMethod == wirev1.DebugService_RunCommand_FullMethodName {
+			select {
+			case <-block.Started:
+				close(stepArrived)
+			default:
+				// The initial Start precedes inspection.
+			}
+		}
+
+		return next(host, stream)
+	}
+	h, s := stoppedSpy(t, harness.DebuggerBehavior{
+		Variables: func(ctx context.Context, _ debugger.ValueReference, _ debugger.VariablePage) ([]debugger.Variable, error) {
+			return nil, block.Wait(ctx)
+		},
+	}, server.WithStreamInterceptors(observe))
+	read := make(chan error, 1)
+	go func() { _, err := s.Variables(h.Context(), 1, debugger.VariablePage{}); read <- err }()
+	harness.Await(t, block.Started)
+	stepped := make(chan error, 1)
+	go func() { _, err := s.StepOver(h.Context()); stepped <- err }()
+	harness.Await(t, stepArrived)
+	block.Release()
+
+	if err := harness.Await(t, read); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := harness.Await(t, stepped); err != nil {
+		t.Fatal(err)
+	}
+
+	var order []string
+	for _, call := range h.RuntimeSpy().Recorder().Snapshot().Calls {
+		if call.Method == "VariablesFinished" || call.Method == "StepOver" {
+			order = append(order, call.Method)
+		}
+	}
+
+	if !slices.Equal(order, []string{"VariablesFinished", "StepOver"}) {
+		t.Fatalf("hosted call order = %v", order)
+	}
+}
+
 func TestRemoteVariablePageValidation(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		reply *wirev1.VariablesResponse
 	}{
-		{"too many", &wirev1.VariablesResponse{Variables: []*wirev1.Variable{{Value: &wirev1.DebugValue{}}, {Value: &wirev1.DebugValue{}}}}},
+		{"too many", &wirev1.VariablesResponse{Variables: []*wirev1.Variable{
+			{Value: &wirev1.DebugValue{}}, {Value: &wirev1.DebugValue{}}, {Value: &wirev1.DebugValue{}},
+		}}},
+		{"expandable empty value", &wirev1.VariablesResponse{Variables: []*wirev1.Variable{
+			{Name: "first", Value: &wirev1.DebugValue{}}, {Value: &wirev1.DebugValue{Reference: 7, NamedCount: proto.Int64(0), IndexedCount: proto.Int64(0)}},
+		}}},
 		{"missing value", &wirev1.VariablesResponse{Variables: []*wirev1.Variable{{}}}},
 		{"negative count", &wirev1.VariablesResponse{Variables: []*wirev1.Variable{{Value: &wirev1.DebugValue{IndexedCount: proto.Int64(-1)}}}}},
 		{"reference width", &wirev1.VariablesResponse{Variables: []*wirev1.Variable{{Value: &wirev1.DebugValue{Reference: uint64(math.MaxInt) + 1}}}}},
@@ -341,7 +494,7 @@ func TestRemoteVariablePageValidation(t *testing.T) {
 			}
 			h, s := stoppedSpy(t, harness.DebuggerBehavior{}, server.WithUnaryInterceptors(replace))
 
-			got, err := s.Variables(h.Context(), 1, debugger.VariablePage{Count: 1})
+			got, err := s.Variables(h.Context(), 1, debugger.VariablePage{Count: 2})
 			if got != nil || err == nil || errors.Is(err, debugger.ErrInvalidValueReference) || errors.Is(err, debugger.ErrInvalidVariablePage) {
 				t.Fatalf("malformed response = %+v, %v", got, err)
 			}

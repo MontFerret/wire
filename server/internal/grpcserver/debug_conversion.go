@@ -263,6 +263,10 @@ func debugValue(value debugger.Value) (*wirev1.DebugValue, error) {
 		return nil, runtimeConversionError("negative child count")
 	}
 
+	if reference != 0 && value.IndexedCount != nil && *value.IndexedCount == 0 && value.NamedCount != nil && *value.NamedCount == 0 {
+		return nil, runtimeConversionError("known empty value has a reference")
+	}
+
 	return &wirev1.DebugValue{Type: value.Type, Display: value.Display, Reference: reference, IndexedCount: value.IndexedCount, NamedCount: value.NamedCount}, nil
 }
 

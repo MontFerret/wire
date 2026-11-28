@@ -208,10 +208,16 @@ ends the selected view. If a combined read matches `errors.ErrUnsupported`,
 retry the same reference from offset zero in the named or indexed view.
 Each view has its own offsets.
 
-An omitted child count means unknown. A pointer to zero means known empty.
+An omitted count means the number of children of that kind is unknown. Two
+explicit zero counts describe a known-empty value and require a zero reference.
 Descriptions and counts remain readable after later reads, resume, and close.
-Only the handles expire. A failed delivery may follow successful hosted
-publication. A smaller overlapping request at the same stop reuses those IDs.
+Only the handles expire.
+
+Closing a session cancels its in-flight page reads, including a reply held
+after hosted publication. A read interrupted by close matches `context.Canceled`,
+and a new read after close returns `client.ErrClosed`.
+A smaller overlapping request at the same stop reuses the hosted handles even
+if delivery of the first page failed.
 Callers should check their stop generation before installing a delayed reply.
 
 ## Allocation and cancellation

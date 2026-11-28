@@ -123,8 +123,9 @@ keys, absolute decimal indexed names, and mutable and parameter flags.
 
 Locals, frame locals, children and both evaluate results carry the same
 semantic description. Each absent count is unknown. Each present count is
-exact and nonnegative, including zero. A summary-only value may report a
-positive count with reference zero.
+exact and nonnegative, including zero. When both counts are explicitly zero,
+the reference must be zero. A summary-only value may report a positive count
+with reference zero.
 
 | Failure | gRPC status | Portable classification |
 | --- | --- | --- |
@@ -146,6 +147,10 @@ Hosted publication and transport delivery are separate. Size checks, cancellatio
 or a failed send can lose a committed reply. Retrying a deliverable range in
 the same stop reuses the hosted child handles. A consumer installing handles
 from an asynchronous reply must check its own stop generation.
+
+Variables responses use identity compression, including for gzip requests.
+Wire selects it before host middleware can send headers. The complete protobuf
+payload, including field overhead, can use the full outbound byte limit.
 
 ## Sources, parameters, output, and diagnostics
 

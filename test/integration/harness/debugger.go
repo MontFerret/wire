@@ -238,6 +238,7 @@ func (d *DebuggerSpy) Variables(ctx context.Context, reference debugger.ValueRef
 	}
 
 	d.recorder.record(Call{Resource: d.id, Method: "Variables", Argument: reference})
+	defer d.recorder.record(Call{Resource: d.id, Method: "VariablesFinished"})
 
 	if d.behavior.Variables != nil {
 		return d.behavior.Variables(ctx, reference, page)

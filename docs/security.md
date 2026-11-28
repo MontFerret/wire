@@ -340,8 +340,9 @@ Wire adds no token cache or lifecycle. See [client options](client.md#transport-
 ## Middleware and trust boundaries
 
 Repeated interceptor options append in registration order. Wire recovery is the
-outermost wrapper, followed by Wire's framed-response compression policy, host
-middleware, then the handler. Host middleware can reject requests before handler resource allocation or runtime work. Ordinary
+outermost wrapper, followed by Wire's compression policy for variable pages
+and framed output, host middleware, then the handler. Host middleware can reject
+requests before handler resource allocation or runtime work. Ordinary
 host authentication/authorization statuses pass through unchanged; invocation
 panics receive Wire's existing sanitized internal status, including panics from
 wrapped SendMsg calls in detached output senders. Captured interceptor lists are
@@ -375,6 +376,9 @@ Connect checks the exact Wire revision before quota admission or the hosted
 Version call. Both peers validate inspection ranges and integer widths. While
 stopped, the server admits one hosted read of at most 1,000 children and
 checks the complete protobuf response against `MaxOutboundMessageBytes`.
+Wire selects identity compression for the response before host middleware
+runs, so gzip requests can use the same byte budget. Middleware must preserve
+that selection.
 A page that exceeds the budget fails with ResourceExhausted and no prefix.
 This can occur after hosted handles have been committed. Clients can retry a
 smaller range at the same stop. Names are validated as UTF-8 and preserved
