@@ -44,14 +44,14 @@ func rpcError(err error) error {
 
 	code := codes.Internal
 	switch domain.Kind {
-	case core.ErrorKindInvalidRequest, core.ErrorKindCompilation:
+	case core.ErrorKindInvalidRequest, core.ErrorKindCompilation, core.ErrorKindInvalidVariablePage, core.ErrorKindInvalidReferenceEncoding:
 		code = codes.InvalidArgument
-	case core.ErrorKindPlanNotFound, core.ErrorKindExecutionNotFound, core.ErrorKindDebugSessionNotFound,
+	case core.ErrorKindInvalidValueReference, core.ErrorKindPlanNotFound, core.ErrorKindExecutionNotFound, core.ErrorKindDebugSessionNotFound,
 		core.ErrorKindConnectionNotFound, core.ErrorKindBreakpointNotFound, core.ErrorKindSessionNotFound:
 		code = codes.NotFound
 	case core.ErrorKindInvalidState:
 		code = codes.FailedPrecondition
-	case core.ErrorKindUnsupported:
+	case core.ErrorKindUnsupported, core.ErrorKindUnsupportedInspectionView:
 		code = codes.Unimplemented
 	case core.ErrorKindWatcherLagged, core.ErrorKindResourceExhausted:
 		code = codes.ResourceExhausted

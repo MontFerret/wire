@@ -49,7 +49,7 @@ func TestDebugSessionContainsPanicsAtEveryHostedMethod(t *testing.T) {
 			case "frame-locals":
 				_, err = session.FrameLocals(ctx, 0)
 			case "variables":
-				_, err = session.Variables(ctx, 1)
+				_, err = session.Variables(ctx, 1, debugger.VariablePage{})
 			case "evaluate-frame":
 				_, err = session.EvaluateFrame(ctx, 0, "value")
 			case "set-breakpoint":
@@ -139,7 +139,8 @@ func TestDebugSessionCloseRetainsOneResultForConcurrentCallers(t *testing.T) {
 func TestDebugSessionInspectionDetachesHostedSlices(t *testing.T) {
 	frames := []debugger.Frame{{Name: "frame"}}
 	locals := []debugger.Variable{{Name: "local"}}
-	variables := []debugger.Variable{{Name: "variable"}}
+	indexed, named := int64(0), int64(9)
+	variables := []debugger.Variable{{Name: "variable", Value: debugger.Value{IndexedCount: &indexed, NamedCount: &named}}}
 	hosted := &borrowedInspectionDebugger{frames: frames, locals: locals, values: variables}
 	session := newTestCoreDebugSession(t, hosted, 1)
 	session.state.status = wiredebugger.StateStopped
@@ -154,10 +155,12 @@ func TestDebugSessionInspectionDetachesHostedSlices(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	gotVariables, err := session.Variables(testContext(t), 1)
+	gotVariables, err := session.Variables(testContext(t), 1, debugger.VariablePage{})
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	indexed, named = 99, 99
 
 	frames[0].Name, locals[0].Name, variables[0].Name = "changed", "changed", "changed"
 	if gotFrames[0].Name != "frame" || gotLocals[0].Name != "local" || gotVariables[0].Name != "variable" {
@@ -165,4 +168,8 @@ func TestDebugSessionInspectionDetachesHostedSlices(t *testing.T) {
 	}
 
 	closeTestCoreDebugSession(t, session)
+
+	if *gotVariables[0].Value.IndexedCount != 0 || *gotVariables[0].Value.NamedCount != 9 {
+		t.Fatal("inspection retained hosted count pointers")
+	}
 }

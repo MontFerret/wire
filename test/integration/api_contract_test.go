@@ -474,7 +474,11 @@ func TestDebuggerContextsAndDirectOperations(t *testing.T) {
 		func(ctx context.Context) error { _, err := session.ReplaceBreakpoints(ctx, "", nil); return err }, func(ctx context.Context) error { return session.DeleteBreakpoint(ctx, 1) },
 		func(ctx context.Context) error { _, err := session.Breakpoints(ctx); return err }, func(ctx context.Context) error { _, err := session.Frames(ctx); return err },
 		func(ctx context.Context) error { _, err := session.Locals(ctx); return err }, func(ctx context.Context) error { _, err := session.FrameLocals(ctx, 0); return err },
-		func(ctx context.Context) error { _, err := session.Variables(ctx, 9); return err }, func(ctx context.Context) error { _, err := session.Evaluate(ctx, "x"); return err }, func(ctx context.Context) error { _, err := session.EvaluateFrame(ctx, 0, "x"); return err },
+		func(ctx context.Context) error {
+			_, err := session.Variables(ctx, 9, debugger.VariablePage{})
+
+			return err
+		}, func(ctx context.Context) error { _, err := session.Evaluate(ctx, "x"); return err }, func(ctx context.Context) error { _, err := session.EvaluateFrame(ctx, 0, "x"); return err },
 	}
 	ctx, cancel := context.WithCancel(h.Context())
 	cancel()

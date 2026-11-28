@@ -45,6 +45,7 @@ func WithTransportCredentials(creds credentials.TransportCredentials) Option {
 
 // WithUnaryInterceptors appends host middleware for every unary RPC, inside
 // Wire's sanitized recovery boundary. Nil entries are rejected by New.
+// Middleware must preserve the identity encoding selected for Variables responses.
 // Validation errors identify entries by relative index and omit the list value.
 // The interceptor list is copied; middleware itself must support concurrent calls.
 func WithUnaryInterceptors(interceptors ...grpc.UnaryServerInterceptor) Option {

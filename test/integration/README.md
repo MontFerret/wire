@@ -8,7 +8,7 @@ api.Runtime caller → wire/client → protobuf and real gRPC over bufconn
 ```
 
 The suite depends on the API version pinned in the root `go.mod` (currently
-`v1.0.0-alpha.21`). It imports no native Ferret or Wire implementation packages; the shared
+`v1.0.0-alpha.22`). It imports no native Ferret or Wire implementation packages; the shared
 `internal/testoutput` fixture supplies buffered hosted test outputs.
 Existing component, conversion, low-level facade/protocol tests, and benchmarks
 remain beside their owning packages. The former server-package Universal API
@@ -93,7 +93,7 @@ names; each linked file contains the complete scenario and assertions.
 | | `Frames` | [TestDebuggerRoundTrip](debugger_test.go) |
 | | `Locals` | [TestDebuggerRoundTrip](debugger_test.go) |
 | | `FrameLocals` | [TestDebuggerRoundTrip](debugger_test.go) |
-| | `Variables` | [TestDebuggerRoundTrip](debugger_test.go) |
+| | `Variables` | [Hosted page, error, byte-limit and lifetime contracts](inspection_test.go) |
 | | `Evaluate` | [TestDebuggerRoundTrip](debugger_test.go) |
 | | `EvaluateFrame` | [TestDebuggerRoundTrip](debugger_test.go) |
 | | `Close` | [TestDebuggerRoundTrip](debugger_test.go), [TestParentClosePreservesChildrenAndActiveWork](lifecycle_test.go) |

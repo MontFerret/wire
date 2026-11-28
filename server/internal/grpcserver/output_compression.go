@@ -1,12 +1,26 @@
 package grpcserver
 
 import (
+	"context"
+
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/encoding"
 
 	wirev1 "github.com/MontFerret/wire/gen/ferret/wire/v1"
 	"github.com/MontFerret/wire/server/internal/core"
 )
+
+// VariablePageCompressionInterceptor keeps a page's transport payload within
+// its protobuf byte budget, including when the request uses gzip.
+func VariablePageCompressionInterceptor(ctx context.Context, req any, info *grpc.UnaryServerInfo, next grpc.UnaryHandler) (any, error) {
+	if info.FullMethod == wirev1.DebugService_Variables_FullMethodName {
+		if err := grpc.SetSendCompressor(ctx, encoding.Identity); err != nil {
+			return nil, rpcError(&core.DomainError{Kind: core.ErrorKindInternal})
+		}
+	}
+
+	return next(ctx, req)
+}
 
 // OutputCompressionInterceptor selects identity before host middleware can send
 // headers. Exact protobuf budgets then also bound the transport payload size.

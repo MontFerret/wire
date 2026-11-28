@@ -19,15 +19,17 @@ func TestFromFailureReturnsNilRuntimeAndClosesHandshake(t *testing.T) {
 		handshake *wirev1.ConnectResponse
 		err       error
 	}{
-		{name: "missing framing version", handshake: &wirev1.ConnectResponse{RuntimeVersion: []byte{}, ConnectionId: &wirev1.ConnectionId{Value: "connection"}, Protocol: &wirev1.ProtocolInfo{Name: "ferret.wire", Version: "v1"}}},
-		{name: "unsupported framing version", handshake: &wirev1.ConnectResponse{OutputFramingVersion: 2, RuntimeVersion: []byte{}, ConnectionId: &wirev1.ConnectionId{Value: "connection"}, Protocol: &wirev1.ProtocolInfo{Name: "ferret.wire", Version: "v1"}}},
+		{name: "missing framing version", handshake: &wirev1.ConnectResponse{RuntimeVersion: []byte{}, ConnectionId: &wirev1.ConnectionId{Value: "connection"}, Protocol: &wirev1.ProtocolInfo{Name: "ferret.wire", Version: "v2"}}},
+		{name: "unsupported framing version", handshake: &wirev1.ConnectResponse{OutputFramingVersion: 2, RuntimeVersion: []byte{}, ConnectionId: &wirev1.ConnectionId{Value: "connection"}, Protocol: &wirev1.ProtocolInfo{Name: "ferret.wire", Version: "v2"}}},
 		{name: "RPC failure", err: status.Error(codes.Unavailable, "handshake unavailable")},
 		{name: "empty handshake", handshake: &wirev1.ConnectResponse{OutputFramingVersion: 1}},
-		{name: "missing ID", handshake: &wirev1.ConnectResponse{OutputFramingVersion: 1, RuntimeVersion: []byte{}, Protocol: &wirev1.ProtocolInfo{Name: "ferret.wire", Version: "v1"}}},
+		{name: "wrong protocol name", handshake: &wirev1.ConnectResponse{OutputFramingVersion: 1, RuntimeVersion: []byte{}, ConnectionId: &wirev1.ConnectionId{Value: "connection"}, Protocol: &wirev1.ProtocolInfo{Name: "another.wire", Version: "v2"}}},
+		{name: "future revision", handshake: &wirev1.ConnectResponse{OutputFramingVersion: 1, RuntimeVersion: []byte{}, ConnectionId: &wirev1.ConnectionId{Value: "connection"}, Protocol: &wirev1.ProtocolInfo{Name: "ferret.wire", Version: "v3"}}},
+		{name: "missing ID", handshake: &wirev1.ConnectResponse{OutputFramingVersion: 1, RuntimeVersion: []byte{}, Protocol: &wirev1.ProtocolInfo{Name: "ferret.wire", Version: "v2"}}},
 		{name: "missing protocol", handshake: &wirev1.ConnectResponse{OutputFramingVersion: 1, RuntimeVersion: []byte{}, ConnectionId: &wirev1.ConnectionId{Value: "connection"}}},
-		{name: "missing name", handshake: &wirev1.ConnectResponse{OutputFramingVersion: 1, RuntimeVersion: []byte{}, ConnectionId: &wirev1.ConnectionId{Value: "connection"}, Protocol: &wirev1.ProtocolInfo{Version: "v1"}}},
+		{name: "missing name", handshake: &wirev1.ConnectResponse{OutputFramingVersion: 1, RuntimeVersion: []byte{}, ConnectionId: &wirev1.ConnectionId{Value: "connection"}, Protocol: &wirev1.ProtocolInfo{Version: "v2"}}},
 		{name: "missing protocol version", handshake: &wirev1.ConnectResponse{OutputFramingVersion: 1, RuntimeVersion: []byte{}, ConnectionId: &wirev1.ConnectionId{Value: "connection"}, Protocol: &wirev1.ProtocolInfo{Name: "ferret.wire"}}},
-		{name: "missing runtime version", handshake: &wirev1.ConnectResponse{OutputFramingVersion: 1, ConnectionId: &wirev1.ConnectionId{Value: "connection"}, Protocol: &wirev1.ProtocolInfo{Name: "ferret.wire", Version: "v1"}, RuntimeIdentity: &wirev1.RuntimeIdentity{Name: "host", Version: "host-7.1"}}},
+		{name: "missing runtime version", handshake: &wirev1.ConnectResponse{OutputFramingVersion: 1, ConnectionId: &wirev1.ConnectionId{Value: "connection"}, Protocol: &wirev1.ProtocolInfo{Name: "ferret.wire", Version: "v2"}, RuntimeIdentity: &wirev1.RuntimeIdentity{Name: "host", Version: "host-7.1"}}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			ended := make(chan struct{})
@@ -94,5 +96,43 @@ func TestFromBorrowsTransportAndDetachesConstructionContext(t *testing.T) {
 
 	if err := other.Close(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestLegacyServerHandshakeReclaimsAllocationAndBorrowedTransport(t *testing.T) {
+	ended := make(chan struct{})
+	legacy := &clientTestServer{legacy: true, connectDone: ended}
+	conn := startClientTestServer(t, legacy)
+	ctx := testClientContext(t)
+
+	remote, err := From(ctx, conn)
+	if err == nil || remote != nil {
+		t.Fatalf("v2 client published legacy runtime: %v, %v", remote, err)
+	}
+
+	select {
+	case <-ended:
+	case <-ctx.Done():
+		t.Fatal("legacy allocation retained its stream")
+	}
+
+	calls, _, _, _ := legacy.callSnapshot()
+	if len(calls) != 1 || calls[0] != call("close-connection", "connection", "") {
+		t.Fatalf("legacy rollback: %v", calls)
+	}
+
+	// The alpha.5 request and acceptance predicate still work on this borrowed channel.
+	legacy.connectDone = nil
+	oldCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	stream, err := wirev1.NewRuntimeServiceClient(conn).Connect(oldCtx, &wirev1.ConnectRequest{OutputFramingVersion: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	reply, err := stream.Recv()
+	if err != nil || reply.GetConnectionId().GetValue() == "" || reply.GetProtocol().GetName() == "" || reply.GetProtocol().GetVersion() == "" || reply.RuntimeVersion == nil || reply.GetOutputFramingVersion() != 1 {
+		t.Fatalf("legacy handshake = %v, %v", reply, err)
 	}
 }

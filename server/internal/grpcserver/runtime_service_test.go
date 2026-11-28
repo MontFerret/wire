@@ -53,7 +53,7 @@ func TestConnectProjectsOpaqueRuntimeVersionIndependentlyOfHostIdentity(t *testi
 			connections := core.NewConnectionRegistry(1, core.ResourceLimits{})
 			service := &RuntimeService{
 				connections: connections,
-				info:        Handshake{ProtocolName: "ferret.wire", ProtocolVersion: "v1", RuntimeName: "host", RuntimeVersion: "host-7.1"},
+				info:        Handshake{RuntimeName: "host", RuntimeVersion: "host-7.1"},
 				runtime: &versionRuntime{version: func(received context.Context) (api.Version, error) {
 					calls++
 					deadline, ok := received.Deadline()
@@ -68,7 +68,7 @@ func TestConnectProjectsOpaqueRuntimeVersionIndependentlyOfHostIdentity(t *testi
 			}
 
 			stream := &connectStream{ctx: ctx, send: func() error { cancel(); return nil }}
-			if err := service.Connect(&wirev1.ConnectRequest{OutputFramingVersion: 1}, stream); err != nil {
+			if err := service.Connect(&wirev1.ConnectRequest{ProtocolVersion: "v2", OutputFramingVersion: 1}, stream); err != nil {
 				t.Fatal(err)
 			}
 
@@ -114,7 +114,7 @@ func TestConnectMetadataFailureReclaimsConnectionCapacity(t *testing.T) {
 				}
 			}}}
 			stream := &connectStream{ctx: ctx, send: func() error { return status.Error(codes.Unavailable, "send failure") }}
-			err := service.Connect(&wirev1.ConnectRequest{OutputFramingVersion: 1}, stream)
+			err := service.Connect(&wirev1.ConnectRequest{ProtocolVersion: "v2", OutputFramingVersion: 1}, stream)
 			want := codes.Internal
 			switch mode {
 			case "canceled", "canceled successful retrieval", "canceled private error":
@@ -164,7 +164,9 @@ func TestConnectCancellationReachesHostedVersion(t *testing.T) {
 			}}}
 			stream := &connectStream{ctx: ctx, send: func() error { return nil }}
 			finished := make(chan error, 1)
-			go func() { finished <- service.Connect(&wirev1.ConnectRequest{OutputFramingVersion: 1}, stream) }()
+			go func() {
+				finished <- service.Connect(&wirev1.ConnectRequest{ProtocolVersion: "v2", OutputFramingVersion: 1}, stream)
+			}()
 			select {
 			case <-entered:
 			case <-time.After(10 * time.Second):
@@ -206,5 +208,33 @@ func TestConnectCancellationReachesHostedVersion(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestConnectRevisionPrecedesAdmission(t *testing.T) {
+	registry := core.NewConnectionRegistry(1, core.ResourceLimits{})
+
+	full, err := registry.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() {
+		if err := registry.CloseConnection(t.Context(), full.ID()); err != nil {
+			t.Error(err)
+		}
+	}()
+	service := &RuntimeService{connections: registry, runtime: &versionRuntime{version: func(context.Context) (api.Version, error) {
+		t.Fatal("incompatible peer reached Version")
+
+		return "", nil
+	}}}
+	for _, revision := range []string{"", "v1", "v3"} {
+		stream := &connectStream{ctx: t.Context(), send: func() error { t.Fatal("incompatible peer received an identity"); return nil }}
+
+		err := service.Connect(&wirev1.ConnectRequest{OutputFramingVersion: 1, ProtocolVersion: revision}, stream)
+		if status.Code(err) != codes.Unimplemented || stream.response != nil {
+			t.Fatalf("revision %q at quota: %v, %v", revision, stream.response, err)
+		}
 	}
 }

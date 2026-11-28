@@ -70,7 +70,7 @@ func TestProtocolResourceOperationsRemainAvailable(t *testing.T) {
 	defer cancel()
 	runtimeRPC := wirev1.NewRuntimeServiceClient(env.conn)
 
-	stream, err := runtimeRPC.Connect(connectCtx, &wirev1.ConnectRequest{OutputFramingVersion: 1})
+	stream, err := runtimeRPC.Connect(connectCtx, &wirev1.ConnectRequest{ProtocolVersion: "v2", OutputFramingVersion: 1})
 	if err != nil {
 		t.Fatal(err)
 	}

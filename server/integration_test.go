@@ -56,7 +56,7 @@ func TestUnifiedRuntimeCompileExecuteAndBorrowedOwnership(t *testing.T) {
 	defer cancel()
 	rpc := wirev1.NewRuntimeServiceClient(env.conn)
 
-	stream, err := rpc.Connect(streamCtx, &wirev1.ConnectRequest{OutputFramingVersion: 1})
+	stream, err := rpc.Connect(streamCtx, &wirev1.ConnectRequest{ProtocolVersion: "v2", OutputFramingVersion: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestUnifiedRuntimeCompileExecuteAndBorrowedOwnership(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if info.GetProtocol().GetName() != "ferret.wire" || info.GetProtocol().GetVersion() != "v1" ||
+	if info.GetProtocol().GetName() != "ferret.wire" || info.GetProtocol().GetVersion() != "v2" ||
 		info.GetRuntimeIdentity().GetName() != "test-host" {
 		t.Fatalf("unexpected handshake metadata: %v", info)
 	}
@@ -387,7 +387,7 @@ func TestMessageLimitsRemainAtTheGRPCBoundary(t *testing.T) {
 	streamCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	stream, err := wirev1.NewRuntimeServiceClient(env.conn).Connect(streamCtx, &wirev1.ConnectRequest{OutputFramingVersion: 1})
+	stream, err := wirev1.NewRuntimeServiceClient(env.conn).Connect(streamCtx, &wirev1.ConnectRequest{ProtocolVersion: "v2", OutputFramingVersion: 1})
 	if err != nil {
 		t.Fatal(err)
 	}

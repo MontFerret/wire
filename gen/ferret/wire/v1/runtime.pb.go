@@ -24,18 +24,21 @@ const (
 type ErrorCategory int32
 
 const (
-	ErrorCategory_ERROR_CATEGORY_UNSPECIFIED              ErrorCategory = 0
-	ErrorCategory_ERROR_CATEGORY_COMPILATION_FAILURE      ErrorCategory = 2
-	ErrorCategory_ERROR_CATEGORY_EXECUTION_FAILURE        ErrorCategory = 3
-	ErrorCategory_ERROR_CATEGORY_PLAN_NOT_FOUND           ErrorCategory = 4
-	ErrorCategory_ERROR_CATEGORY_EXECUTION_NOT_FOUND      ErrorCategory = 5
-	ErrorCategory_ERROR_CATEGORY_DEBUG_SESSION_NOT_FOUND  ErrorCategory = 6
-	ErrorCategory_ERROR_CATEGORY_CONNECTION_NOT_FOUND     ErrorCategory = 7
-	ErrorCategory_ERROR_CATEGORY_INVALID_STATE            ErrorCategory = 8
-	ErrorCategory_ERROR_CATEGORY_INTERNAL_RUNTIME_FAILURE ErrorCategory = 10
-	ErrorCategory_ERROR_CATEGORY_WATCHER_LAGGED           ErrorCategory = 11
-	ErrorCategory_ERROR_CATEGORY_BREAKPOINT_NOT_FOUND     ErrorCategory = 15
-	ErrorCategory_ERROR_CATEGORY_SESSION_NOT_FOUND        ErrorCategory = 16
+	ErrorCategory_ERROR_CATEGORY_UNSPECIFIED                 ErrorCategory = 0
+	ErrorCategory_ERROR_CATEGORY_COMPILATION_FAILURE         ErrorCategory = 2
+	ErrorCategory_ERROR_CATEGORY_EXECUTION_FAILURE           ErrorCategory = 3
+	ErrorCategory_ERROR_CATEGORY_PLAN_NOT_FOUND              ErrorCategory = 4
+	ErrorCategory_ERROR_CATEGORY_EXECUTION_NOT_FOUND         ErrorCategory = 5
+	ErrorCategory_ERROR_CATEGORY_DEBUG_SESSION_NOT_FOUND     ErrorCategory = 6
+	ErrorCategory_ERROR_CATEGORY_CONNECTION_NOT_FOUND        ErrorCategory = 7
+	ErrorCategory_ERROR_CATEGORY_INVALID_STATE               ErrorCategory = 8
+	ErrorCategory_ERROR_CATEGORY_INTERNAL_RUNTIME_FAILURE    ErrorCategory = 10
+	ErrorCategory_ERROR_CATEGORY_WATCHER_LAGGED              ErrorCategory = 11
+	ErrorCategory_ERROR_CATEGORY_BREAKPOINT_NOT_FOUND        ErrorCategory = 15
+	ErrorCategory_ERROR_CATEGORY_SESSION_NOT_FOUND           ErrorCategory = 16
+	ErrorCategory_ERROR_CATEGORY_INVALID_VARIABLE_PAGE       ErrorCategory = 17
+	ErrorCategory_ERROR_CATEGORY_INVALID_VALUE_REFERENCE     ErrorCategory = 18
+	ErrorCategory_ERROR_CATEGORY_UNSUPPORTED_INSPECTION_VIEW ErrorCategory = 19
 )
 
 // Enum value maps for ErrorCategory.
@@ -53,20 +56,26 @@ var (
 		11: "ERROR_CATEGORY_WATCHER_LAGGED",
 		15: "ERROR_CATEGORY_BREAKPOINT_NOT_FOUND",
 		16: "ERROR_CATEGORY_SESSION_NOT_FOUND",
+		17: "ERROR_CATEGORY_INVALID_VARIABLE_PAGE",
+		18: "ERROR_CATEGORY_INVALID_VALUE_REFERENCE",
+		19: "ERROR_CATEGORY_UNSUPPORTED_INSPECTION_VIEW",
 	}
 	ErrorCategory_value = map[string]int32{
-		"ERROR_CATEGORY_UNSPECIFIED":              0,
-		"ERROR_CATEGORY_COMPILATION_FAILURE":      2,
-		"ERROR_CATEGORY_EXECUTION_FAILURE":        3,
-		"ERROR_CATEGORY_PLAN_NOT_FOUND":           4,
-		"ERROR_CATEGORY_EXECUTION_NOT_FOUND":      5,
-		"ERROR_CATEGORY_DEBUG_SESSION_NOT_FOUND":  6,
-		"ERROR_CATEGORY_CONNECTION_NOT_FOUND":     7,
-		"ERROR_CATEGORY_INVALID_STATE":            8,
-		"ERROR_CATEGORY_INTERNAL_RUNTIME_FAILURE": 10,
-		"ERROR_CATEGORY_WATCHER_LAGGED":           11,
-		"ERROR_CATEGORY_BREAKPOINT_NOT_FOUND":     15,
-		"ERROR_CATEGORY_SESSION_NOT_FOUND":        16,
+		"ERROR_CATEGORY_UNSPECIFIED":                 0,
+		"ERROR_CATEGORY_COMPILATION_FAILURE":         2,
+		"ERROR_CATEGORY_EXECUTION_FAILURE":           3,
+		"ERROR_CATEGORY_PLAN_NOT_FOUND":              4,
+		"ERROR_CATEGORY_EXECUTION_NOT_FOUND":         5,
+		"ERROR_CATEGORY_DEBUG_SESSION_NOT_FOUND":     6,
+		"ERROR_CATEGORY_CONNECTION_NOT_FOUND":        7,
+		"ERROR_CATEGORY_INVALID_STATE":               8,
+		"ERROR_CATEGORY_INTERNAL_RUNTIME_FAILURE":    10,
+		"ERROR_CATEGORY_WATCHER_LAGGED":              11,
+		"ERROR_CATEGORY_BREAKPOINT_NOT_FOUND":        15,
+		"ERROR_CATEGORY_SESSION_NOT_FOUND":           16,
+		"ERROR_CATEGORY_INVALID_VARIABLE_PAGE":       17,
+		"ERROR_CATEGORY_INVALID_VALUE_REFERENCE":     18,
+		"ERROR_CATEGORY_UNSUPPORTED_INSPECTION_VIEW": 19,
 	}
 )
 
@@ -148,7 +157,7 @@ type ProtocolInfo struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// name identifies the Wire protocol independently of the hosted runtime.
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	// version identifies the protobuf contract version.
+	// version is the exact Wire handshake revision, independent of the protobuf namespace.
 	Version       string `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -348,8 +357,10 @@ type ConnectRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Version 1 is required; incompatible peers fail before allocating a connection.
 	OutputFramingVersion uint32 `protobuf:"varint,2,opt,name=output_framing_version,json=outputFramingVersion,proto3" json:"output_framing_version,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// Required. The server checks the exact Wire revision before allocating a connection.
+	ProtocolVersion string `protobuf:"bytes,3,opt,name=protocol_version,json=protocolVersion,proto3" json:"protocol_version,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *ConnectRequest) Reset() {
@@ -387,6 +398,13 @@ func (x *ConnectRequest) GetOutputFramingVersion() uint32 {
 		return x.OutputFramingVersion
 	}
 	return 0
+}
+
+func (x *ConnectRequest) GetProtocolVersion() string {
+	if x != nil {
+		return x.ProtocolVersion
+	}
+	return ""
 }
 
 type CloseConnectionRequest struct {
@@ -1094,9 +1112,10 @@ const file_ferret_wire_v1_runtime_proto_rawDesc = "" +
 	"\x10runtime_identity\x18\x05 \x01(\v2\x1f.ferret.wire.v1.RuntimeIdentityR\x0fruntimeIdentity\x12,\n" +
 	"\x0fruntime_version\x18\x06 \x01(\fH\x00R\x0eruntimeVersion\x88\x01\x01\x124\n" +
 	"\x16output_framing_version\x18\a \x01(\rR\x14outputFramingVersionB\x12\n" +
-	"\x10_runtime_versionJ\x04\b\x01\x10\x02J\x04\b\x02\x10\x03R\x06openedR\aclosing\"]\n" +
+	"\x10_runtime_versionJ\x04\b\x01\x10\x02J\x04\b\x02\x10\x03R\x06openedR\aclosing\"\x88\x01\n" +
 	"\x0eConnectRequest\x124\n" +
-	"\x16output_framing_version\x18\x02 \x01(\rR\x14outputFramingVersionJ\x04\b\x01\x10\x02R\x0fclient_identity\"[\n" +
+	"\x16output_framing_version\x18\x02 \x01(\rR\x14outputFramingVersion\x12)\n" +
+	"\x10protocol_version\x18\x03 \x01(\tR\x0fprotocolVersionJ\x04\b\x01\x10\x02R\x0fclient_identity\"[\n" +
 	"\x16CloseConnectionRequest\x12A\n" +
 	"\rconnection_id\x18\x01 \x01(\v2\x1c.ferret.wire.v1.ConnectionIdR\fconnectionId\"\x19\n" +
 	"\x17CloseConnectionResponse\"\x8d\x01\n" +
@@ -1137,7 +1156,7 @@ const file_ferret_wire_v1_runtime_proto_rawDesc = "" +
 	"\aFailure\x129\n" +
 	"\bcategory\x18\x01 \x01(\x0e2\x1d.ferret.wire.v1.ErrorCategoryR\bcategory\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\x12D\n" +
-	"\x0ediagnostic_set\x18\x04 \x01(\v2\x1d.ferret.wire.v1.DiagnosticSetR\rdiagnosticSetJ\x04\b\x03\x10\x04R\vdiagnostics*\xaa\x05\n" +
+	"\x0ediagnostic_set\x18\x04 \x01(\v2\x1d.ferret.wire.v1.DiagnosticSetR\rdiagnosticSetJ\x04\b\x03\x10\x04R\vdiagnostics*\xb0\x06\n" +
 	"\rErrorCategory\x12\x1e\n" +
 	"\x1aERROR_CATEGORY_UNSPECIFIED\x10\x00\x12&\n" +
 	"\"ERROR_CATEGORY_COMPILATION_FAILURE\x10\x02\x12$\n" +
@@ -1151,7 +1170,10 @@ const file_ferret_wire_v1_runtime_proto_rawDesc = "" +
 	"\x12!\n" +
 	"\x1dERROR_CATEGORY_WATCHER_LAGGED\x10\v\x12'\n" +
 	"#ERROR_CATEGORY_BREAKPOINT_NOT_FOUND\x10\x0f\x12$\n" +
-	" ERROR_CATEGORY_SESSION_NOT_FOUND\x10\x10\"\x04\b\x01\x10\x01\"\x04\b\t\x10\t\"\x04\b\f\x10\f\"\x04\b\r\x10\r\"\x04\b\x0e\x10\x0e*\x1eERROR_CATEGORY_INVALID_REQUEST*%ERROR_CATEGORY_UNSUPPORTED_CAPABILITY*\x18ERROR_CATEGORY_CANCELLED*(ERROR_CATEGORY_VALUE_REFERENCE_NOT_FOUND*!ERROR_CATEGORY_RESOURCE_EXHAUSTEDB6Z4github.com/MontFerret/wire/gen/ferret/wire/v1;wirev1b\x06proto3"
+	" ERROR_CATEGORY_SESSION_NOT_FOUND\x10\x10\x12(\n" +
+	"$ERROR_CATEGORY_INVALID_VARIABLE_PAGE\x10\x11\x12*\n" +
+	"&ERROR_CATEGORY_INVALID_VALUE_REFERENCE\x10\x12\x12.\n" +
+	"*ERROR_CATEGORY_UNSUPPORTED_INSPECTION_VIEW\x10\x13\"\x04\b\x01\x10\x01\"\x04\b\t\x10\t\"\x04\b\f\x10\f\"\x04\b\r\x10\r\"\x04\b\x0e\x10\x0e*\x1eERROR_CATEGORY_INVALID_REQUEST*%ERROR_CATEGORY_UNSUPPORTED_CAPABILITY*\x18ERROR_CATEGORY_CANCELLED*(ERROR_CATEGORY_VALUE_REFERENCE_NOT_FOUND*!ERROR_CATEGORY_RESOURCE_EXHAUSTEDB6Z4github.com/MontFerret/wire/gen/ferret/wire/v1;wirev1b\x06proto3"
 
 var (
 	file_ferret_wire_v1_runtime_proto_rawDescOnce sync.Once

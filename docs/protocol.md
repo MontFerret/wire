@@ -1,4 +1,4 @@
-# Wire v1 Protocol
+# Wire protocol
 
 `ferret.wire.v1` is the pre-stable remote projection of the Unified API. The
 protobuf sources under `proto/ferret/wire/v1` are normative; this document
@@ -6,6 +6,8 @@ records why every retained symbol belongs at this boundary and why removed
 symbols do not.
 
 ## Service declaration and compatibility
+
+Peers use handshake revision `v2` with the `ferret.wire.v1` protobuf namespace.
 
 `RuntimeService` is declared in `runtime_service.proto`. Its shared connection,
 output, and failure messages remain in `runtime.proto`; this separation lets
@@ -92,11 +94,63 @@ not block on consumers. Watcher counts and buffers are finite; a slow watcher
 is detached with `ResourceExhausted`. Terminal state remains replayable until
 explicit release, so no redundant Get RPC is needed.
 
-Debugger value reference zero means no expandable value and is invalid as a
-`Variables` request. A positive reference is scoped to the current stopped
-state of one debug session and becomes stale on resume. Until the Unified API
-defines a portable typed not-found error, a stale positive reference is
-reported as `InvalidState`, not as a fabricated reference-not-found category.
+A positive value reference is scoped to one session and one stop. Zero indicates a
+scalar or summary-only value. Starting or resuming execution expires previous
+references. During a stop, unresolved references match
+`debugger.ErrInvalidValueReference`. See [variable inspection](#variable-inspection).
+
+## Variable inspection
+
+Revision `v2` requires `ConnectRequest.protocol_version = "v2"` and
+`ConnectResponse.protocol = {name: "ferret.wire", version: "v2"}`.
+Output framing separately requires version 1. The protobuf namespace remains
+`ferret.wire.v1`. A revision mismatch is terminal for startup.
+
+| Client | Server | Connect result |
+| --- | --- | --- |
+| v2 | v2 | Opens a logical connection with paginated inspection |
+| alpha.5 | alpha.5 | Opens a legacy connection with unpaged inspection |
+| alpha.5 | v2 | Missing request revision fails before admission and hosted Version |
+| v2 | alpha.5 | Client rejects the response before runtime publication and reclaims the legacy connection |
+
+The existing Variables RPC carries one positive reference and a UAPI page.
+The empty filter selects named children followed by indexed children. `named`
+and `indexed` select their respective views. Apply the zero-based offset to
+the selected view. A zero count requests 100, the maximum is 1,000, and the
+exclusive end must fit a signed 64-bit integer after defaulting. A short or
+empty result ends that view. Wire preserves hosted order, exact UTF-8 named
+keys, absolute decimal indexed names, and mutable and parameter flags.
+
+Locals, frame locals, children and both evaluate results carry the same
+semantic description. Each absent count is unknown. Each present count is
+exact and nonnegative, including zero. When both counts are explicitly zero,
+the reference must be zero. A summary-only value may report a positive count
+with reference zero.
+
+| Failure | gRPC status | Portable classification |
+| --- | --- | --- |
+| Unknown filter or invalid range | InvalidArgument | ErrInvalidVariablePage |
+| Zero or unrepresentable request reference | InvalidArgument | ErrInvalidValueReference |
+| Unknown or expired reference at a live stop | NotFound | ErrInvalidValueReference |
+| Recognized view unavailable | Unimplemented | errors.ErrUnsupported |
+| Caller cancellation or deadline | Canceled or DeadlineExceeded | Corresponding context sentinel |
+| Inspection outside a stop | FailedPrecondition | Wire invalid state |
+| Hosted malformed or overlong page | Internal | Internal runtime failure |
+| Page exceeds the outbound byte budget | ResourceExhausted | Transport status |
+
+The three portable inspection errors carry distinct ErrorDetail categories.
+A bare gRPC status does not establish their identity. Core's handle-budget
+error is specific to Core. UAPI alpha.22 supplies no exhaustion sentinel, so
+Wire applies its sanitized hosted-error fallback.
+
+Hosted publication and transport delivery are separate. Size checks, cancellation
+or a failed send can lose a committed reply. Retrying a deliverable range in
+the same stop reuses the hosted child handles. A consumer installing handles
+from an asynchronous reply must check its own stop generation.
+
+Variables responses use identity compression, including for gzip requests.
+Wire selects it before host middleware can send headers. The complete protobuf
+payload, including field overhead, can use the full outbound byte limit.
 
 ## Sources, parameters, output, and diagnostics
 
@@ -152,11 +206,11 @@ and field. Rows that list several fields classify each listed field.
 | `ConnectionId` | B | `value=1`, opaque and non-empty. |
 | `ProtocolInfo` | C | `name=1`, `version=2`; identifies Wire, not the runtime. |
 | `RuntimeIdentity` | C | Host-supplied `name=1`, optional `version=2`, optional `instance_id=3`. |
-| `ConnectRequest` | C | Required framing version `output_framing_version=2`, currently 1. |
+| `ConnectRequest` | C | Required `output_framing_version=2` (1) and `protocol_version=3` ("v2"). |
 | `ConnectResponse` | A/B/C | `connection_id=3` (B), `protocol=4` (C), optional `runtime_identity=5` (C), optional opaque bytes `runtime_version=6` (A/C); framing version `output_framing_version=7`; sent once. Runtime version presence and framing version 1 are required. |
 | `CloseConnectionRequest` | B/C | `connection_id=1`. |
 | `CloseConnectionResponse` | C | Empty acknowledgement. |
-| enum `ErrorCategory` | A/B/C | `UNSPECIFIED=0`; compilation `2`, execution `3`; Plan `4`, Execution `5`, DebugSession `6`, Connection `7`, Session `16` not found; invalid state `8`; internal runtime boundary `10`; watcher lag `11`; breakpoint not found `15`. |
+| enum `ErrorCategory` | A/B/C | `UNSPECIFIED=0`; compilation `2`, execution `3`; Plan `4`, Execution `5`, DebugSession `6`, Connection `7`, Session `16` not found; invalid state `8`; internal runtime boundary `10`; watcher lag `11`; breakpoint not found `15`, invalid variable page `17`, invalid reference `18`, unsupported inspection view `19`. |
 | `ErrorDetail` | C | `category=1`; separate gRPC status detail for non-native Wire categories. |
 | `DiagnosticAnnotation` | A/C | `range=1`, `message=2`, `primary=3`. |
 | `Diagnostic` | A/C | `kind=1`, `message=2`, `hint=3`, `note=4`, `source=7`, ordered `annotations=8`. |
@@ -261,7 +315,7 @@ and field. Rows that list several fields classify each listed field.
 | enum `BreakpointBindingMode` | A/C | `UNSPECIFIED=0`, `NEXT_EXECUTABLE_IN_SOURCE=1`, `EXACT=2`, `NEXT_EXECUTABLE_IN_FUNCTION=3`. |
 | `DebugSession` | A/B/C | `id=1`, state `3`, stop reason `4`, ordered hit IDs `6`, completed output `7`, failed/runtime-error failure `8`, stopped range `9`, depth `10`, optional command result `11`. |
 | `Breakpoint` | A/C | ID `1`, requested location `8`, optional resolved range `9`, point ID `10`, function ID `11`, binding mode `12`, bound flag `13`, optional signed function ID `14`. |
-| `DebugValue` | A/C | Runtime type `1`, display text `2`, stopped-state-scoped reference `3`. |
+| `DebugValue` | A/C | Semantic type `1`, display `2`, stop-scoped reference `3`, optional int64 indexed count `4` and named count `5`. |
 | `Variable` | A/C | Name `1`, value `2`, mutable flag `3`, parameter flag `4`. |
 | `Frame` | A/C | Name `2`, function ID `4`, location `5`, optional signed function ID `6`; list order is the index. |
 | `CreateDebugSessionRequest` | A/B/C | `connection_id=1`, `plan_id=2`, optional `parameters=3`, requested `output_content_type=4`, optional `fs_root=5`, `output_content_type_set=6`. |
@@ -279,7 +333,8 @@ and field. Rows that list several fields classify each listed field.
 | `FramesResponse` | A/C | Ordered `frames=1`. |
 | `FrameLocalsRequest` | A/B/C | `connection_id=1`, `debug_session_id=2`, zero-based `frame_index=3`. |
 | `FrameLocalsResponse` | A/C | Ordered `variables=1`. |
-| `VariablesRequest` | A/B/C | `connection_id=1`, `debug_session_id=2`, positive stopped-state `reference=3`. |
+| `VariablesRequest` | A/B/C | `connection_id=1`, `debug_session_id=2`, positive stopped-state `reference=3`, optional `page=4`. |
+| `VariablePage` | A/C | String `filter=1`, signed int64 `start=2` and `count=3`. An omitted page selects the default first page. |
 | `VariablesResponse` | A/C | Ordered `variables=1`. |
 | `EvaluateFrameRequest` | A/B/C | `connection_id=1`, `debug_session_id=2`, zero-based `frame_index=3`, `expression=4`. |
 | `EvaluateFrameResponse` | A/C | Required `value=1`. |

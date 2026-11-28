@@ -91,7 +91,7 @@ must not call Close synchronously on their own output because Close waits for th
 
 No IDs, RPC handles, Wire snapshots, or protocol/host identity metadata are exposed
 by the API interfaces. `Runtime.Version(ctx)` exposes the portable version captured
-during Connect. Both peers must exchange framing version 1; there is no inline-output
+during Connect. Both peers must identify the exact Wire revision `v2`. Both peers must exchange framing version 1; there is no inline-output
 fallback. Debugger events remain detached materialized content, reconstructed before
 publication. Interrupted transfers return errors joined with semantic errors already
 observed, without publishing an incomplete completion event.
@@ -198,6 +198,27 @@ breakpoint IDs, output, and failure. Runtime-error stops carry the failure in
 and completion output. Cancellation and deadline errors retain `errors.Is`
 identity. Function IDs include `debugger.NoFunction` (-1). Completion
 and termination map to their canonical reasons, without a second event API.
+
+### Variable pages
+
+Pass a `debugger.VariablePage` to `Variables(ctx, reference, page)`. The zero
+value requests at most 100 children in combined order. A full page can be
+followed by an explicit request starting at its exclusive end. A short page
+ends the selected view. If a combined read matches `errors.ErrUnsupported`,
+retry the same reference from offset zero in the named or indexed view.
+Each view has its own offsets.
+
+An omitted count means the number of children of that kind is unknown. Two
+explicit zero counts describe a known-empty value and require a zero reference.
+Descriptions and counts remain readable after later reads, resume, and close.
+Only the handles expire.
+
+Closing a session cancels its in-flight page reads, including a reply held
+after hosted publication. A read interrupted by close matches `context.Canceled`,
+and a new read after close returns `client.ErrClosed`.
+A smaller overlapping request at the same stop reuses the hosted handles even
+if delivery of the first page failed.
+Callers should check their stop generation before installing a delayed reply.
 
 ## Allocation and cancellation
 
@@ -337,3 +358,17 @@ return output.Consume(ctx, func(ctx context.Context, chunk []byte) error {
 For code with a fallible cleanup path, join `output.Close()` into the returned
 error as in the materializing example above. No aggregate size cap is imposed;
 applications choosing Collect or debugger output must budget for materialization.
+
+### Coordinated ferretd upgrade
+
+After Wire alpha.6 is published, update the three dependencies in the ferretd module together.
+
+```sh
+go get github.com/MontFerret/wire@v1.0.0-alpha.6 github.com/MontFerret/api@v1.0.0-alpha.22 github.com/MontFerret/ferret/v2@v2.0.0-alpha.63
+```
+
+Pass the normalized bounded page from the runtime-value branch through the debug
+manager to the session. Preserve optional child counts and the existing DAP
+handle publication and stop-generation checks. Deploy revision-v2 Wire hosts
+and clients together. A v2 server rejects the alpha.5 request before allocating resources.
+A v2 client rolls back the connection opened by an alpha.5 server.

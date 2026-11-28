@@ -7,8 +7,8 @@ native engine.New → ferret/uapi.Wrap(native, version) → api.Runtime → wire
 → protobuf and real gRPC over bufconn → wire/client.From → api.Runtime consumer
 ```
 
-The nested module pins Ferret `v2.0.0-alpha.58` and Universal API
-`v1.0.0-alpha.21`, matching Wire's UAPI dependency. It replaces only Wire with
+The nested module pins Ferret `v2.0.0-alpha.63` (Go 1.26) and Universal API
+`v1.0.0-alpha.22`, matching Wire's UAPI dependency. It replaces only Wire with
 the local checkout. Native Ferret is not a root-module dependency and is never
 imported by Wire production packages. No workspace file or local Ferret checkout
 is required.
@@ -37,6 +37,17 @@ a Ferret release string or deriving a version from Wire/build metadata.
 | `TestLargeNativeNormalAndDebuggerOutput` | Multi-megabyte JSON through 1 KiB outbound messages, output consumption, debugger content surviving session closure |
 | `TestDebuggerRoundTrip` | Explicit unoptimized compilation, breakpoint replacement/binding/enumeration, entry and breakpoint stops, three-frame locals/evaluation, completion and output |
 
+The inspection suite compiles FQL that builds a million-element buffered collection
+and pages through its expandable tail across real gRPC. It also exercises
+native objects, historically sparse storage, runtime-error stops and host
+providers with unknown counts. The delivery test observes native child IDs
+before the outbound budget check and compares them with a smaller retry.
+
+Run `go test -run '^$' -bench BenchmarkNativeVariablePage -benchmem` from this
+module to measure 20-child tail pages for scalar, expandable, and named views.
+Construction and the initial stop are outside timing. Each benchmark reports
+the encoded response bytes and successful hosted calls per operation.
+
 ## Ownership and determinism
 
 The harness owns a separately constructed native engine. The UAPI adapter and
@@ -46,7 +57,7 @@ and close descendants before runtimes and transports. Engine closure happens
 last, after Wire shutdown and Serve completion. All meaningful cleanup errors
 are checked, including partial setup failures.
 
-Operation contexts and shutdown/channel waits have ten-second bounds. The
+Ordinary operations and shutdown waits have ten-second bounds. The million-element fixture allows one minute for construction and inspection. The
 debugger Start context stays alive through completion. Package test commands
 also have a two-minute timeout. Connection reclamation is observed with public
 `MaxConnections=1` admission, without private IDs, polling, or sleeps.

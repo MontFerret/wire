@@ -31,6 +31,10 @@ const (
 	ErrorKindResourceExhausted
 	ErrorKindBreakpointNotFound
 	ErrorKindSessionNotFound
+	ErrorKindInvalidVariablePage
+	ErrorKindInvalidValueReference
+	ErrorKindUnsupportedInspectionView
+	ErrorKindInvalidReferenceEncoding
 )
 
 func (e *DomainError) Error() string {
@@ -74,6 +78,12 @@ func (e *DomainError) Category() failure.Category {
 		return failure.CategoryInternalRuntime
 	case ErrorKindSessionNotFound:
 		return failure.CategorySessionNotFound
+	case ErrorKindInvalidVariablePage:
+		return failure.CategoryInvalidVariablePage
+	case ErrorKindInvalidValueReference, ErrorKindInvalidReferenceEncoding:
+		return failure.CategoryInvalidValueReference
+	case ErrorKindUnsupportedInspectionView:
+		return failure.CategoryUnsupportedInspectionView
 	default:
 		return 0
 	}

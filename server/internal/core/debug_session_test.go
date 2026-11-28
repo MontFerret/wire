@@ -148,7 +148,7 @@ func TestDebugWatchDisconnectDoesNotCancelSession(t *testing.T) {
 func TestDebugValueReferenceValidationUsesCurrentStoppedState(t *testing.T) {
 	runtimeErr := errors.New("stale runtime reference")
 	var calls atomic.Int32
-	runtime := &spyDebugger{variables: func(debugger.ValueReference) ([]debugger.Variable, error) {
+	runtime := &spyDebugger{variables: func(debugger.ValueReference, debugger.VariablePage) ([]debugger.Variable, error) {
 		calls.Add(1)
 
 		return nil, runtimeErr
@@ -156,7 +156,7 @@ func TestDebugValueReferenceValidationUsesCurrentStoppedState(t *testing.T) {
 	session := newTestCoreDebugSession(t, runtime, 1)
 	session.state.status = wiredebugger.StateStopped
 
-	if _, err := session.Variables(context.Background(), 0); !hasCategory(err, ErrorKindInvalidRequest) {
+	if _, err := session.Variables(context.Background(), 0, debugger.VariablePage{}); !hasCategory(err, ErrorKindInvalidReferenceEncoding) {
 		t.Fatalf("zero reference did not fail as invalid argument: %v", err)
 	}
 
@@ -164,7 +164,7 @@ func TestDebugValueReferenceValidationUsesCurrentStoppedState(t *testing.T) {
 		t.Fatal("zero reference reached the runtime")
 	}
 
-	if _, err := session.Variables(context.Background(), 17); !hasCategory(err, ErrorKindInvalidState) || !errors.Is(err, runtimeErr) {
+	if _, err := session.Variables(context.Background(), 17, debugger.VariablePage{}); !hasCategory(err, ErrorKindInvalidState) || !errors.Is(err, runtimeErr) {
 		t.Fatalf("stale positive reference did not use InvalidState: %v", err)
 	}
 

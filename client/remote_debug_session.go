@@ -62,12 +62,10 @@ func (d *remoteDebugSession) runCommand(ctx context.Context, command wirev1.Debu
 		return nil, err
 	}
 
-	operation, cancel := context.WithCancel(ctx)
-	stop := context.AfterFunc(d.ctx, cancel)
+	operation, cancel := d.operationContext(ctx)
 	retained := false
 	defer func() {
 		if !retained {
-			stop()
 			cancel()
 		}
 	}()
@@ -128,7 +126,6 @@ func (d *remoteDebugSession) runCommand(ctx context.Context, command wirev1.Debu
 		// exactly one result; closing this stream ends the hosted execution context.
 		go func() {
 			defer close(done)
-			defer stop()
 			defer cancel()
 			_, _ = stream.Recv()
 		}()
@@ -159,6 +156,20 @@ func (d *remoteDebugSession) operationError(ctx context.Context) error {
 	}
 
 	return d.session.checkOpen()
+}
+
+func (d *remoteDebugSession) operationContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	operation, cancel := context.WithCancel(ctx)
+	stop := context.AfterFunc(d.ctx, cancel)
+
+	if d.ctx.Err() != nil {
+		cancel()
+	}
+
+	return operation, func() {
+		stop()
+		cancel()
+	}
 }
 
 func (d *remoteDebugSession) Pause(ctx context.Context) error {
@@ -250,12 +261,27 @@ func (d *remoteDebugSession) FrameLocals(ctx context.Context, frame int) ([]debu
 	return d.session.FrameLocals(ctx, frame)
 }
 
-func (d *remoteDebugSession) Variables(ctx context.Context, reference debugger.ValueReference) ([]debugger.Variable, error) {
+func (d *remoteDebugSession) Variables(ctx context.Context, reference debugger.ValueReference, page debugger.VariablePage) ([]debugger.Variable, error) {
 	if err := d.operationError(ctx); err != nil {
 		return nil, err
 	}
 
-	return d.session.Variables(ctx, reference)
+	operation, cancel := d.operationContext(ctx)
+	defer cancel()
+
+	values, err := d.session.Variables(operation, reference, page)
+
+	// The lifetime callback may still be pending when the transport delivers a reply.
+	interrupted := ctx.Err()
+	if interrupted == nil {
+		interrupted = d.ctx.Err()
+	}
+
+	if interrupted != nil && !errors.Is(err, interrupted) {
+		return nil, interrupted
+	}
+
+	return values, err
 }
 
 func (d *remoteDebugSession) Evaluate(ctx context.Context, expression string) (debugger.Value, error) {

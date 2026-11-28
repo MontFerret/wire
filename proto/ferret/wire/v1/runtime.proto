@@ -16,7 +16,7 @@ message ConnectionId {
 message ProtocolInfo {
   // name identifies the Wire protocol independently of the hosted runtime.
   string name = 1;
-  // version identifies the protobuf contract version.
+  // version is the exact Wire handshake revision, independent of the protobuf namespace.
   string version = 2;
 }
 
@@ -53,6 +53,8 @@ message ConnectRequest {
 
   // Version 1 is required; incompatible peers fail before allocating a connection.
   uint32 output_framing_version = 2;
+  // Required. The server checks the exact Wire revision before allocating a connection.
+  string protocol_version = 3;
 }
 
 message CloseConnectionRequest {
@@ -78,6 +80,9 @@ enum ErrorCategory {
   ERROR_CATEGORY_WATCHER_LAGGED = 11;
   ERROR_CATEGORY_BREAKPOINT_NOT_FOUND = 15;
   ERROR_CATEGORY_SESSION_NOT_FOUND = 16;
+  ERROR_CATEGORY_INVALID_VARIABLE_PAGE = 17;
+  ERROR_CATEGORY_INVALID_VALUE_REFERENCE = 18;
+  ERROR_CATEGORY_UNSUPPORTED_INSPECTION_VIEW = 19;
 }
 
 // ErrorDetail adds the Wire category that cannot be recovered from a gRPC code.

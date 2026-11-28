@@ -38,15 +38,21 @@ type harness struct {
 	wireErr     error
 }
 
-func newHarness(t *testing.T, options ...server.Option) *harness {
+func newHarness(t testing.TB, options ...server.Option) *harness {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
+
+	return configuredHarness(t, testTimeout, nil, nil, options...)
+}
+
+func configuredHarness(t testing.TB, timeout time.Duration, engineOptions []engine.Option, wrap func(api.Runtime) api.Runtime, options ...server.Option) *harness {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	t.Cleanup(cancel)
 	h := &harness{ctx: ctx}
 
 	var err error
 
-	h.native, err = engine.New(engine.WithFSRoot(t.TempDir()))
+	h.native, err = engine.New(append(engineOptions, engine.WithFSRoot(t.TempDir()))...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +75,13 @@ func newHarness(t *testing.T, options ...server.Option) *harness {
 		}
 	})
 
-	h.server, err = server.New(h.hosted, options...)
+	hosted := h.hosted
+
+	if wrap != nil {
+		hosted = wrap(hosted)
+	}
+
+	h.server, err = server.New(hosted, options...)
 	if err != nil {
 		t.Fatal(err)
 	}

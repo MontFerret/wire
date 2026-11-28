@@ -14,7 +14,8 @@ service RuntimeService {
   // Run publishes a one-shot invocation of the hosted api.Runtime.Run.
   rpc Run(RunRequest) returns (RunResponse);
   // Servers apply finite host-configured limits to messages and logical resources.
-  // Connect creates the logical ownership scope for all resources created with
+  // Connect first validates the exact protocol revision and output framing.
+  // A compatible request creates the logical ownership scope for all resources created with
   // the returned connection ID. The stream remains open for that scope's life.
   rpc Connect(ConnectRequest) returns (stream ConnectResponse);
   // CloseConnection commits deterministic cleanup of one logical connection.

@@ -300,6 +300,7 @@ func (e *testEnvironment) Variables(
 	ctx context.Context,
 	id DebugSessionID,
 	reference debugger.ValueReference,
+	page debugger.VariablePage,
 ) ([]debugger.Variable, error) {
 	operation, cancel, session, err := e.debugSession(ctx, id)
 	if err != nil {
@@ -308,7 +309,7 @@ func (e *testEnvironment) Variables(
 
 	defer cancel()
 
-	return session.Variables(operation, reference)
+	return session.Variables(operation, reference, page)
 }
 
 func (e *testEnvironment) EvaluateFrame(
