@@ -21,6 +21,7 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/MontFerret/api"
 	"github.com/MontFerret/wire/client"
@@ -190,7 +191,7 @@ func invokeRegisteredRPC(t testing.TB, conn *grpc.ClientConn, service string, me
 
 	full := "/" + service + "/" + method.Name
 	if !method.IsServerStream && !method.IsClientStream {
-		return conn.Invoke(ctx, full, &wirev1.ConnectRequest{OutputFramingVersion: 1}, &wirev1.ConnectRequest{OutputFramingVersion: 1})
+		return conn.Invoke(ctx, full, &emptypb.Empty{}, &emptypb.Empty{})
 	}
 
 	stream, err := conn.NewStream(ctx, &grpc.StreamDesc{ServerStreams: method.IsServerStream, ClientStreams: method.IsClientStream}, full)
@@ -198,7 +199,7 @@ func invokeRegisteredRPC(t testing.TB, conn *grpc.ClientConn, service string, me
 		return err
 	}
 
-	if err := stream.SendMsg(&wirev1.ConnectRequest{OutputFramingVersion: 1}); err != nil && !errors.Is(err, io.EOF) {
+	if err := stream.SendMsg(&emptypb.Empty{}); err != nil && !errors.Is(err, io.EOF) {
 		return err
 	}
 
@@ -206,7 +207,7 @@ func invokeRegisteredRPC(t testing.TB, conn *grpc.ClientConn, service string, me
 		return err
 	}
 
-	return stream.RecvMsg(&wirev1.ConnectRequest{OutputFramingVersion: 1})
+	return stream.RecvMsg(&emptypb.Empty{})
 }
 
 func TestHostInterceptorsRejectOrRecoverAcrossEveryService(t *testing.T) {
@@ -375,7 +376,7 @@ func TestTokenAuthenticationCoversOperationsAfterConnect(t *testing.T) {
 			token.value.Store("Bearer test-token")
 			conn := managedClient(t, listener, grpc.WithTransportCredentials(credentials.NewTLS(certs.ClientConfig(false))), grpc.WithPerRPCCredentials(token))
 
-			connect, err := wirev1.NewRuntimeServiceClient(conn).Connect(managedContext(t), &wirev1.ConnectRequest{OutputFramingVersion: 1})
+			connect, err := wirev1.NewRuntimeServiceClient(conn).Connect(managedContext(t), &wirev1.ConnectRequest{ProtocolVersion: "v2", OutputFramingVersion: 1})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -436,7 +437,7 @@ func TestHostMiddlewarePreservesMessageAndResourceLimits(t *testing.T) {
 	running := startManaged(t, s)
 	conn := managedClient(t, running.listener)
 
-	stream, err := wirev1.NewRuntimeServiceClient(conn).Connect(managedContext(t), &wirev1.ConnectRequest{OutputFramingVersion: 1})
+	stream, err := wirev1.NewRuntimeServiceClient(conn).Connect(managedContext(t), &wirev1.ConnectRequest{ProtocolVersion: "v2", OutputFramingVersion: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -446,7 +447,7 @@ func TestHostMiddlewarePreservesMessageAndResourceLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	other, err := wirev1.NewRuntimeServiceClient(conn).Connect(managedContext(t), &wirev1.ConnectRequest{OutputFramingVersion: 1})
+	other, err := wirev1.NewRuntimeServiceClient(conn).Connect(managedContext(t), &wirev1.ConnectRequest{ProtocolVersion: "v2", OutputFramingVersion: 1})
 	if err == nil {
 		_, err = other.Recv()
 	}

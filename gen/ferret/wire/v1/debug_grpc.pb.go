@@ -77,6 +77,7 @@ type DebugServiceClient interface {
 	// Inspection RPCs require the current STOPPED state.
 	Frames(ctx context.Context, in *FramesRequest, opts ...grpc.CallOption) (*FramesResponse, error)
 	FrameLocals(ctx context.Context, in *FrameLocalsRequest, opts ...grpc.CallOption) (*FrameLocalsResponse, error)
+	// Returns one bounded page of immediate children in hosted order.
 	Variables(ctx context.Context, in *VariablesRequest, opts ...grpc.CallOption) (*VariablesResponse, error)
 	EvaluateFrame(ctx context.Context, in *EvaluateFrameRequest, opts ...grpc.CallOption) (*EvaluateFrameResponse, error)
 	// Terminate stops debugger execution without releasing its remote resource.
@@ -359,6 +360,7 @@ type DebugServiceServer interface {
 	// Inspection RPCs require the current STOPPED state.
 	Frames(context.Context, *FramesRequest) (*FramesResponse, error)
 	FrameLocals(context.Context, *FrameLocalsRequest) (*FrameLocalsResponse, error)
+	// Returns one bounded page of immediate children in hosted order.
 	Variables(context.Context, *VariablesRequest) (*VariablesResponse, error)
 	EvaluateFrame(context.Context, *EvaluateFrameRequest) (*EvaluateFrameResponse, error)
 	// Terminate stops debugger execution without releasing its remote resource.

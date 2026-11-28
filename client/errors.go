@@ -8,6 +8,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/MontFerret/api/debugger"
 	"github.com/MontFerret/api/diagnostics"
 	wirev1 "github.com/MontFerret/wire/gen/ferret/wire/v1"
 	"github.com/MontFerret/wire/pkg/failure"
@@ -52,14 +53,26 @@ func (e *Error) Unwrap() error {
 	return e.cause
 }
 
-// Is preserves context identity without replacing the underlying gRPC status.
+// Is preserves portable inspection and context error identities without replacing the underlying gRPC status.
 func (e *Error) Is(target error) bool {
 	if e == nil {
 		return false
 	}
 
-	return target == context.Canceled && status.Code(e.cause) == codes.Canceled ||
-		target == context.DeadlineExceeded && status.Code(e.cause) == codes.DeadlineExceeded
+	switch target {
+	case context.Canceled:
+		return status.Code(e.cause) == codes.Canceled
+	case context.DeadlineExceeded:
+		return status.Code(e.cause) == codes.DeadlineExceeded
+	case debugger.ErrInvalidVariablePage:
+		return e.Category == failure.CategoryInvalidVariablePage
+	case debugger.ErrInvalidValueReference:
+		return e.Category == failure.CategoryInvalidValueReference
+	case errors.ErrUnsupported:
+		return e.Category == failure.CategoryUnsupportedInspectionView
+	default:
+		return false
+	}
 }
 
 func decodeError(err error) error {
@@ -149,6 +162,12 @@ func convertErrorCategory(value wirev1.ErrorCategory, zeroAllowed bool) (failure
 		return failure.CategoryBreakpointNotFound, nil
 	case wirev1.ErrorCategory_ERROR_CATEGORY_INTERNAL_RUNTIME_FAILURE:
 		return failure.CategoryInternalRuntime, nil
+	case wirev1.ErrorCategory_ERROR_CATEGORY_INVALID_VARIABLE_PAGE:
+		return failure.CategoryInvalidVariablePage, nil
+	case wirev1.ErrorCategory_ERROR_CATEGORY_INVALID_VALUE_REFERENCE:
+		return failure.CategoryInvalidValueReference, nil
+	case wirev1.ErrorCategory_ERROR_CATEGORY_UNSUPPORTED_INSPECTION_VIEW:
+		return failure.CategoryUnsupportedInspectionView, nil
 	case wirev1.ErrorCategory_ERROR_CATEGORY_SESSION_NOT_FOUND:
 		return failure.CategorySessionNotFound, nil
 	}

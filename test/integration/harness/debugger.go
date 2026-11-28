@@ -22,6 +22,8 @@ type (
 		BeforeReplace func(context.Context) error
 		AfterReplace  func()
 		Observe       func(context.Context, string) error
+		Variables     func(context.Context, debugger.ValueReference, debugger.VariablePage) ([]debugger.Variable, error)
+		Bindings      func(int) []debugger.Variable
 		Frames        []debugger.Frame
 	}
 
@@ -220,11 +222,15 @@ func (d *DebuggerSpy) FrameLocals(ctx context.Context, frame int) ([]debugger.Va
 
 	d.recorder.record(Call{Resource: d.id, Method: "FrameLocals", Index: frame})
 
+	if d.behavior.Bindings != nil {
+		return d.behavior.Bindings(frame), nil
+	}
+
 	return []debugger.Variable{{Name: fmt.Sprintf("local-%d", frame), Value: debugger.Value{Type: "object", Display: "{...}", Reference: 9}, Mutable: true, Param: frame == 1}}, nil
 }
 
 // Variables expands the fixture reference and rejects unknown references.
-func (d *DebuggerSpy) Variables(ctx context.Context, reference debugger.ValueReference) ([]debugger.Variable, error) {
+func (d *DebuggerSpy) Variables(ctx context.Context, reference debugger.ValueReference, page debugger.VariablePage) ([]debugger.Variable, error) {
 	if d.behavior.Observe != nil {
 		if err := d.behavior.Observe(ctx, "Variables"); err != nil {
 			return nil, err
@@ -233,8 +239,16 @@ func (d *DebuggerSpy) Variables(ctx context.Context, reference debugger.ValueRef
 
 	d.recorder.record(Call{Resource: d.id, Method: "Variables", Argument: reference})
 
+	if d.behavior.Variables != nil {
+		return d.behavior.Variables(ctx, reference, page)
+	}
+
 	if reference != 9 {
-		return nil, fmt.Errorf("unknown fixture reference %d", reference)
+		return nil, debugger.ErrInvalidValueReference
+	}
+
+	if page.Start > 0 || page.Filter == debugger.VariableFilterIndexed {
+		return nil, nil
 	}
 
 	return []debugger.Variable{{Name: "child", Value: debugger.Value{Type: "string", Display: "value"}}}, nil

@@ -40,6 +40,7 @@ service DebugService {
   // Inspection RPCs require the current STOPPED state.
   rpc Frames(FramesRequest) returns (FramesResponse);
   rpc FrameLocals(FrameLocalsRequest) returns (FrameLocalsResponse);
+  // Returns one bounded page of immediate children in hosted order.
   rpc Variables(VariablesRequest) returns (VariablesResponse);
   rpc EvaluateFrame(EvaluateFrameRequest) returns (EvaluateFrameResponse);
   // Terminate stops debugger execution without releasing its remote resource.
@@ -138,9 +139,12 @@ message Breakpoint {
 message DebugValue {
   string type = 1;
   string display = 2;
-  // reference is zero for a scalar value. A positive value is expandable only
+  // Zero is a scalar or summary-only value. A positive value is expandable only
   // within this debug session's current stopped state and becomes stale on resume.
   uint64 reference = 3;
+  // Absent counts are unknown. Present counts are exact and nonnegative.
+  optional int64 indexed_count = 4;
+  optional int64 named_count = 5;
 }
 
 message Variable {
@@ -306,6 +310,8 @@ message VariablesRequest {
   DebugSessionId debug_session_id = 2;
   // reference is positive and valid only in the current stopped state.
   uint64 reference = 3;
+  // Omission requests the default first page. A short page ends this view.
+  VariablePage page = 4;
 }
 
 message VariablesResponse {
@@ -443,4 +449,14 @@ message EvaluateRequest {
 
 message EvaluateResponse {
   DebugValue value = 1;
+}
+
+// VariablePage selects a bounded range within the current stop.
+message VariablePage {
+  // Empty selects named then indexed children. Other supported values are "named" and "indexed".
+  string filter = 1;
+  // Zero-based source offset within the selected view.
+  int64 start = 2;
+  // Zero selects 100. The maximum is 1000 and start + normalized count must fit int64.
+  int64 count = 3;
 }

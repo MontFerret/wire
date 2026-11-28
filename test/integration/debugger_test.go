@@ -153,7 +153,7 @@ func TestDebuggerRoundTrip(t *testing.T) {
 		}
 	}
 
-	variables, err := session.Variables(h.Context(), 9)
+	variables, err := session.Variables(h.Context(), 9, debugger.VariablePage{})
 	if err != nil {
 		t.Fatal(err)
 	}

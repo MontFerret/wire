@@ -75,7 +75,7 @@ func TestConnectRejectsUnsupportedOutputFramingBeforeHosting(t *testing.T) {
 		service := &RuntimeService{connections: core.NewConnectionRegistry(1, core.ResourceLimits{})}
 
 		stream := &connectStream{ctx: t.Context(), send: func() error { return errors.New("unexpected handshake") }}
-		if err := service.Connect(&wirev1.ConnectRequest{OutputFramingVersion: version}, stream); status.Code(err) != codes.Unimplemented {
+		if err := service.Connect(&wirev1.ConnectRequest{ProtocolVersion: "v2", OutputFramingVersion: version}, stream); status.Code(err) != codes.Unimplemented {
 			t.Fatalf("version=%d error=%v", version, err)
 		}
 

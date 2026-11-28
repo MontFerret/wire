@@ -2,7 +2,7 @@
 
 Ferret Wire is a versioned gRPC boundary for hosting an implementation of the [Unified Ferret API](https://github.com/MontFerret/api) in another process. It lets a host expose compilation, execution, and source-level debugging while the host retains runtime construction, configuration, and security policy.
 
-This module targets Go 1.25 and Unified API `v1.0.0-alpha.21`. The v1 protobuf package is `ferret.wire.v1`; its sources live in `proto/ferret/wire/v1`, and the checked-in Go bindings live in `gen/ferret/wire/v1`.
+This module targets Go 1.25 and Unified API `v1.0.0-alpha.22`. The v1 protobuf package is `ferret.wire.v1`; its sources live in `proto/ferret/wire/v1`, and the checked-in Go bindings live in `gen/ferret/wire/v1`.
 
 ## Ownership and architecture
 
@@ -41,6 +41,8 @@ Unary execution and debug resume calls publish work before returning. Once publi
 - Invalid requests, cancellation, and resource exhaustion use normal gRPC status codes. `ErrorDetail` carries meaningful Wire lifecycle/runtime categories. Typed Unified API diagnostics are preserved separately from sanitized summaries on immediate errors and asynchronous failures; Wire never parses arbitrary runtime error strings.
 
 `DefaultLimits` bounds client-controlled state to 64 logical connections; 128 plans, 128 normal sessions, and 128 executions per connection; 32 debug sessions per connection; 8 watchers per execution or debug session; 256 breakpoints per debug session; and 4 MiB for both inbound and outbound gRPC messages. Pending, active, and closing resources all count. Hosts may replace the complete positive limit set with `WithLimits`.
+
+Wire hosts and clients must both use protocol revision `v2`. Upgrade both ends together when migrating from Wire alpha.5. Output framing remains version 1.
 
 The one-shot Connect handshake publishes four distinct values: `connection_id`
 identifies the Wire lifecycle scope; `protocol` identifies Wire; `runtime_version`
@@ -254,7 +256,7 @@ Debugger methods take caller contexts. `RunCommand` streams preserve Start's
 execution lifetime and each resume's request context; cancellation does not
 release the debugger. Atomic breakpoint replacement works while running, and
 breakpoint enumeration remains available after explicit Close. See the
-[alpha.21 interface coverage](test/integration/README.md#interface-coverage).
+[Unified API interface coverage](test/integration/README.md#interface-coverage).
 
 The public client exports `New`, `From`, `Option`, the three transport option
 factories, `Error`, `ErrClosed`, and `ErrExecutionCancelled`. This is an intentional
@@ -383,6 +385,23 @@ runs Go lint, the race detector, Buf lint, checked generation, and pull-request
 breaking checks against the fetched base branch. Both integration layers run on
 the OS matrix and under the Linux race detector. CI explicitly invokes the
 nested-module targets and caches dependencies using both modules' checksum files.
+
+Linux CI also runs `make test-inspection-386` to exercise page offsets and reference conversions on a 32-bit target.
+
+### Paginated debugger inspection
+
+At a stop, a positive value reference can be expanded using one bounded read.
+For example, given an array description from `session.Locals(ctx)`:
+
+```go
+children, err := session.Variables(ctx, array.Reference, debugger.VariablePage{
+    Filter: debugger.VariableFilterIndexed, Start: 999980, Count: 20,
+})
+```
+
+The returned names are the absolute array indices. A short page ends the
+selected view. Optional counts distinguish unknown from known empty.
+See the [client inspection contract](docs/client.md#variable-pages).
 
 ### Alpha.21 output migration
 

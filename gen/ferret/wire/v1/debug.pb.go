@@ -633,9 +633,12 @@ type DebugValue struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Type    string                 `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
 	Display string                 `protobuf:"bytes,2,opt,name=display,proto3" json:"display,omitempty"`
-	// reference is zero for a scalar value. A positive value is expandable only
+	// Zero is a scalar or summary-only value. A positive value is expandable only
 	// within this debug session's current stopped state and becomes stale on resume.
-	Reference     uint64 `protobuf:"varint,3,opt,name=reference,proto3" json:"reference,omitempty"`
+	Reference uint64 `protobuf:"varint,3,opt,name=reference,proto3" json:"reference,omitempty"`
+	// Absent counts are unknown. Present counts are exact and nonnegative.
+	IndexedCount  *int64 `protobuf:"varint,4,opt,name=indexed_count,json=indexedCount,proto3,oneof" json:"indexed_count,omitempty"`
+	NamedCount    *int64 `protobuf:"varint,5,opt,name=named_count,json=namedCount,proto3,oneof" json:"named_count,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -687,6 +690,20 @@ func (x *DebugValue) GetDisplay() string {
 func (x *DebugValue) GetReference() uint64 {
 	if x != nil {
 		return x.Reference
+	}
+	return 0
+}
+
+func (x *DebugValue) GetIndexedCount() int64 {
+	if x != nil && x.IndexedCount != nil {
+		return *x.IndexedCount
+	}
+	return 0
+}
+
+func (x *DebugValue) GetNamedCount() int64 {
+	if x != nil && x.NamedCount != nil {
+		return *x.NamedCount
 	}
 	return 0
 }
@@ -2033,7 +2050,9 @@ type VariablesRequest struct {
 	ConnectionId   *ConnectionId          `protobuf:"bytes,1,opt,name=connection_id,json=connectionId,proto3" json:"connection_id,omitempty"`
 	DebugSessionId *DebugSessionId        `protobuf:"bytes,2,opt,name=debug_session_id,json=debugSessionId,proto3" json:"debug_session_id,omitempty"`
 	// reference is positive and valid only in the current stopped state.
-	Reference     uint64 `protobuf:"varint,3,opt,name=reference,proto3" json:"reference,omitempty"`
+	Reference uint64 `protobuf:"varint,3,opt,name=reference,proto3" json:"reference,omitempty"`
+	// Omission requests the default first page. A short page ends this view.
+	Page          *VariablePage `protobuf:"bytes,4,opt,name=page,proto3" json:"page,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2087,6 +2106,13 @@ func (x *VariablesRequest) GetReference() uint64 {
 		return x.Reference
 	}
 	return 0
+}
+
+func (x *VariablesRequest) GetPage() *VariablePage {
+	if x != nil {
+		return x.Page
+	}
+	return nil
 }
 
 type VariablesResponse struct {
@@ -3189,6 +3215,70 @@ func (x *EvaluateResponse) GetValue() *DebugValue {
 	return nil
 }
 
+// VariablePage selects a bounded range within the current stop.
+type VariablePage struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Empty selects named then indexed children. Other supported values are "named" and "indexed".
+	Filter string `protobuf:"bytes,1,opt,name=filter,proto3" json:"filter,omitempty"`
+	// Zero-based source offset within the selected view.
+	Start int64 `protobuf:"varint,2,opt,name=start,proto3" json:"start,omitempty"`
+	// Zero selects 100. The maximum is 1000 and start + normalized count must fit int64.
+	Count         int64 `protobuf:"varint,3,opt,name=count,proto3" json:"count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VariablePage) Reset() {
+	*x = VariablePage{}
+	mi := &file_ferret_wire_v1_debug_proto_msgTypes[52]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VariablePage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VariablePage) ProtoMessage() {}
+
+func (x *VariablePage) ProtoReflect() protoreflect.Message {
+	mi := &file_ferret_wire_v1_debug_proto_msgTypes[52]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VariablePage.ProtoReflect.Descriptor instead.
+func (*VariablePage) Descriptor() ([]byte, []int) {
+	return file_ferret_wire_v1_debug_proto_rawDescGZIP(), []int{52}
+}
+
+func (x *VariablePage) GetFilter() string {
+	if x != nil {
+		return x.Filter
+	}
+	return ""
+}
+
+func (x *VariablePage) GetStart() int64 {
+	if x != nil {
+		return x.Start
+	}
+	return 0
+}
+
+func (x *VariablePage) GetCount() int64 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
 var File_ferret_wire_v1_debug_proto protoreflect.FileDescriptor
 
 const file_ferret_wire_v1_debug_proto_rawDesc = "" +
@@ -3220,12 +3310,17 @@ const file_ferret_wire_v1_debug_proto_rawDesc = "" +
 	"\fbinding_mode\x18\f \x01(\x0e2%.ferret.wire.v1.BreakpointBindingModeR\vbindingMode\x12\x14\n" +
 	"\x05bound\x18\r \x01(\bR\x05bound\x121\n" +
 	"\x12signed_function_id\x18\x0e \x01(\x03H\x00R\x10signedFunctionId\x88\x01\x01B\x15\n" +
-	"\x13_signed_function_idJ\x04\b\x02\x10\x03J\x04\b\x03\x10\x04J\x04\b\x04\x10\x05J\x04\b\x05\x10\x06J\x04\b\x06\x10\aJ\x04\b\a\x10\bR\x04fileR\x0erequested_lineR\x10requested_columnR\x04lineR\x06columnR\bverified\"X\n" +
+	"\x13_signed_function_idJ\x04\b\x02\x10\x03J\x04\b\x03\x10\x04J\x04\b\x04\x10\x05J\x04\b\x05\x10\x06J\x04\b\x06\x10\aJ\x04\b\a\x10\bR\x04fileR\x0erequested_lineR\x10requested_columnR\x04lineR\x06columnR\bverified\"\xca\x01\n" +
 	"\n" +
 	"DebugValue\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x18\n" +
 	"\adisplay\x18\x02 \x01(\tR\adisplay\x12\x1c\n" +
-	"\treference\x18\x03 \x01(\x04R\treference\"\x88\x01\n" +
+	"\treference\x18\x03 \x01(\x04R\treference\x12(\n" +
+	"\rindexed_count\x18\x04 \x01(\x03H\x00R\findexedCount\x88\x01\x01\x12$\n" +
+	"\vnamed_count\x18\x05 \x01(\x03H\x01R\n" +
+	"namedCount\x88\x01\x01B\x10\n" +
+	"\x0e_indexed_countB\x0e\n" +
+	"\f_named_count\"\x88\x01\n" +
 	"\bVariable\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x120\n" +
 	"\x05value\x18\x02 \x01(\v2\x1a.ferret.wire.v1.DebugValueR\x05value\x12\x18\n" +
@@ -3306,11 +3401,12 @@ const file_ferret_wire_v1_debug_proto_rawDesc = "" +
 	"\vframe_index\x18\x03 \x01(\x05R\n" +
 	"frameIndex\"M\n" +
 	"\x13FrameLocalsResponse\x126\n" +
-	"\tvariables\x18\x01 \x03(\v2\x18.ferret.wire.v1.VariableR\tvariables\"\xbd\x01\n" +
+	"\tvariables\x18\x01 \x03(\v2\x18.ferret.wire.v1.VariableR\tvariables\"\xef\x01\n" +
 	"\x10VariablesRequest\x12A\n" +
 	"\rconnection_id\x18\x01 \x01(\v2\x1c.ferret.wire.v1.ConnectionIdR\fconnectionId\x12H\n" +
 	"\x10debug_session_id\x18\x02 \x01(\v2\x1e.ferret.wire.v1.DebugSessionIdR\x0edebugSessionId\x12\x1c\n" +
-	"\treference\x18\x03 \x01(\x04R\treference\"K\n" +
+	"\treference\x18\x03 \x01(\x04R\treference\x120\n" +
+	"\x04page\x18\x04 \x01(\v2\x1c.ferret.wire.v1.VariablePageR\x04page\"K\n" +
 	"\x11VariablesResponse\x126\n" +
 	"\tvariables\x18\x01 \x03(\v2\x18.ferret.wire.v1.VariableR\tvariables\"\xe4\x01\n" +
 	"\x14EvaluateFrameRequest\x12A\n" +
@@ -3385,7 +3481,11 @@ const file_ferret_wire_v1_debug_proto_rawDesc = "" +
 	"expression\x18\x03 \x01(\tR\n" +
 	"expression\"D\n" +
 	"\x10EvaluateResponse\x120\n" +
-	"\x05value\x18\x01 \x01(\v2\x1a.ferret.wire.v1.DebugValueR\x05value*\xc3\x01\n" +
+	"\x05value\x18\x01 \x01(\v2\x1a.ferret.wire.v1.DebugValueR\x05value\"R\n" +
+	"\fVariablePage\x12\x16\n" +
+	"\x06filter\x18\x01 \x01(\tR\x06filter\x12\x14\n" +
+	"\x05start\x18\x02 \x01(\x03R\x05start\x12\x14\n" +
+	"\x05count\x18\x03 \x01(\x03R\x05count*\xc3\x01\n" +
 	"\n" +
 	"DebugState\x12\x1b\n" +
 	"\x17DEBUG_STATE_UNSPECIFIED\x10\x00\x12\x17\n" +
@@ -3465,7 +3565,7 @@ func file_ferret_wire_v1_debug_proto_rawDescGZIP() []byte {
 }
 
 var file_ferret_wire_v1_debug_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_ferret_wire_v1_debug_proto_msgTypes = make([]protoimpl.MessageInfo, 52)
+var file_ferret_wire_v1_debug_proto_msgTypes = make([]protoimpl.MessageInfo, 53)
 var file_ferret_wire_v1_debug_proto_goTypes = []any{
 	(DebugState)(0),                     // 0: ferret.wire.v1.DebugState
 	(DebugStopReason)(0),                // 1: ferret.wire.v1.DebugStopReason
@@ -3525,148 +3625,150 @@ var file_ferret_wire_v1_debug_proto_goTypes = []any{
 	(*LocalsResponse)(nil),              // 55: ferret.wire.v1.LocalsResponse
 	(*EvaluateRequest)(nil),             // 56: ferret.wire.v1.EvaluateRequest
 	(*EvaluateResponse)(nil),            // 57: ferret.wire.v1.EvaluateResponse
-	(*Output)(nil),                      // 58: ferret.wire.v1.Output
-	(*Failure)(nil),                     // 59: ferret.wire.v1.Failure
-	(*Range)(nil),                       // 60: ferret.wire.v1.Range
-	(*Location)(nil),                    // 61: ferret.wire.v1.Location
-	(*ConnectionId)(nil),                // 62: ferret.wire.v1.ConnectionId
-	(*PlanId)(nil),                      // 63: ferret.wire.v1.PlanId
-	(*Parameters)(nil),                  // 64: ferret.wire.v1.Parameters
-	(*OutputFrame)(nil),                 // 65: ferret.wire.v1.OutputFrame
-	(*Position)(nil),                    // 66: ferret.wire.v1.Position
+	(*VariablePage)(nil),                // 58: ferret.wire.v1.VariablePage
+	(*Output)(nil),                      // 59: ferret.wire.v1.Output
+	(*Failure)(nil),                     // 60: ferret.wire.v1.Failure
+	(*Range)(nil),                       // 61: ferret.wire.v1.Range
+	(*Location)(nil),                    // 62: ferret.wire.v1.Location
+	(*ConnectionId)(nil),                // 63: ferret.wire.v1.ConnectionId
+	(*PlanId)(nil),                      // 64: ferret.wire.v1.PlanId
+	(*Parameters)(nil),                  // 65: ferret.wire.v1.Parameters
+	(*OutputFrame)(nil),                 // 66: ferret.wire.v1.OutputFrame
+	(*Position)(nil),                    // 67: ferret.wire.v1.Position
 }
 var file_ferret_wire_v1_debug_proto_depIdxs = []int32{
 	6,   // 0: ferret.wire.v1.DebugSession.id:type_name -> ferret.wire.v1.DebugSessionId
 	0,   // 1: ferret.wire.v1.DebugSession.state:type_name -> ferret.wire.v1.DebugState
 	1,   // 2: ferret.wire.v1.DebugSession.stop_reason:type_name -> ferret.wire.v1.DebugStopReason
-	58,  // 3: ferret.wire.v1.DebugSession.output:type_name -> ferret.wire.v1.Output
-	59,  // 4: ferret.wire.v1.DebugSession.failure:type_name -> ferret.wire.v1.Failure
-	60,  // 5: ferret.wire.v1.DebugSession.location:type_name -> ferret.wire.v1.Range
+	59,  // 3: ferret.wire.v1.DebugSession.output:type_name -> ferret.wire.v1.Output
+	60,  // 4: ferret.wire.v1.DebugSession.failure:type_name -> ferret.wire.v1.Failure
+	61,  // 5: ferret.wire.v1.DebugSession.location:type_name -> ferret.wire.v1.Range
 	46,  // 6: ferret.wire.v1.DebugSession.command_result:type_name -> ferret.wire.v1.DebugCommandResult
-	61,  // 7: ferret.wire.v1.Breakpoint.requested_location:type_name -> ferret.wire.v1.Location
-	60,  // 8: ferret.wire.v1.Breakpoint.location:type_name -> ferret.wire.v1.Range
+	62,  // 7: ferret.wire.v1.Breakpoint.requested_location:type_name -> ferret.wire.v1.Location
+	61,  // 8: ferret.wire.v1.Breakpoint.location:type_name -> ferret.wire.v1.Range
 	3,   // 9: ferret.wire.v1.Breakpoint.binding_mode:type_name -> ferret.wire.v1.BreakpointBindingMode
 	9,   // 10: ferret.wire.v1.Variable.value:type_name -> ferret.wire.v1.DebugValue
-	61,  // 11: ferret.wire.v1.Frame.location:type_name -> ferret.wire.v1.Location
-	62,  // 12: ferret.wire.v1.CreateDebugSessionRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
-	63,  // 13: ferret.wire.v1.CreateDebugSessionRequest.plan_id:type_name -> ferret.wire.v1.PlanId
-	64,  // 14: ferret.wire.v1.CreateDebugSessionRequest.parameters:type_name -> ferret.wire.v1.Parameters
+	62,  // 11: ferret.wire.v1.Frame.location:type_name -> ferret.wire.v1.Location
+	63,  // 12: ferret.wire.v1.CreateDebugSessionRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
+	64,  // 13: ferret.wire.v1.CreateDebugSessionRequest.plan_id:type_name -> ferret.wire.v1.PlanId
+	65,  // 14: ferret.wire.v1.CreateDebugSessionRequest.parameters:type_name -> ferret.wire.v1.Parameters
 	7,   // 15: ferret.wire.v1.CreateDebugSessionResponse.session:type_name -> ferret.wire.v1.DebugSession
-	62,  // 16: ferret.wire.v1.StartRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
+	63,  // 16: ferret.wire.v1.StartRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
 	6,   // 17: ferret.wire.v1.StartRequest.debug_session_id:type_name -> ferret.wire.v1.DebugSessionId
-	62,  // 18: ferret.wire.v1.ContinueRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
+	63,  // 18: ferret.wire.v1.ContinueRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
 	6,   // 19: ferret.wire.v1.ContinueRequest.debug_session_id:type_name -> ferret.wire.v1.DebugSessionId
-	62,  // 20: ferret.wire.v1.PauseRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
+	63,  // 20: ferret.wire.v1.PauseRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
 	6,   // 21: ferret.wire.v1.PauseRequest.debug_session_id:type_name -> ferret.wire.v1.DebugSessionId
-	62,  // 22: ferret.wire.v1.StepOverRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
+	63,  // 22: ferret.wire.v1.StepOverRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
 	6,   // 23: ferret.wire.v1.StepOverRequest.debug_session_id:type_name -> ferret.wire.v1.DebugSessionId
-	62,  // 24: ferret.wire.v1.StepInRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
+	63,  // 24: ferret.wire.v1.StepInRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
 	6,   // 25: ferret.wire.v1.StepInRequest.debug_session_id:type_name -> ferret.wire.v1.DebugSessionId
-	62,  // 26: ferret.wire.v1.StepOutRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
+	63,  // 26: ferret.wire.v1.StepOutRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
 	6,   // 27: ferret.wire.v1.StepOutRequest.debug_session_id:type_name -> ferret.wire.v1.DebugSessionId
-	62,  // 28: ferret.wire.v1.TerminateRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
+	63,  // 28: ferret.wire.v1.TerminateRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
 	6,   // 29: ferret.wire.v1.TerminateRequest.debug_session_id:type_name -> ferret.wire.v1.DebugSessionId
 	3,   // 30: ferret.wire.v1.BreakpointOptions.binding_mode:type_name -> ferret.wire.v1.BreakpointBindingMode
-	62,  // 31: ferret.wire.v1.SetBreakpointRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
+	63,  // 31: ferret.wire.v1.SetBreakpointRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
 	6,   // 32: ferret.wire.v1.SetBreakpointRequest.debug_session_id:type_name -> ferret.wire.v1.DebugSessionId
-	61,  // 33: ferret.wire.v1.SetBreakpointRequest.location:type_name -> ferret.wire.v1.Location
+	62,  // 33: ferret.wire.v1.SetBreakpointRequest.location:type_name -> ferret.wire.v1.Location
 	28,  // 34: ferret.wire.v1.SetBreakpointRequest.options:type_name -> ferret.wire.v1.BreakpointOptions
 	8,   // 35: ferret.wire.v1.SetBreakpointResponse.breakpoint:type_name -> ferret.wire.v1.Breakpoint
-	62,  // 36: ferret.wire.v1.DeleteBreakpointRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
+	63,  // 36: ferret.wire.v1.DeleteBreakpointRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
 	6,   // 37: ferret.wire.v1.DeleteBreakpointRequest.debug_session_id:type_name -> ferret.wire.v1.DebugSessionId
-	62,  // 38: ferret.wire.v1.FramesRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
+	63,  // 38: ferret.wire.v1.FramesRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
 	6,   // 39: ferret.wire.v1.FramesRequest.debug_session_id:type_name -> ferret.wire.v1.DebugSessionId
 	11,  // 40: ferret.wire.v1.FramesResponse.frames:type_name -> ferret.wire.v1.Frame
-	62,  // 41: ferret.wire.v1.FrameLocalsRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
+	63,  // 41: ferret.wire.v1.FrameLocalsRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
 	6,   // 42: ferret.wire.v1.FrameLocalsRequest.debug_session_id:type_name -> ferret.wire.v1.DebugSessionId
 	10,  // 43: ferret.wire.v1.FrameLocalsResponse.variables:type_name -> ferret.wire.v1.Variable
-	62,  // 44: ferret.wire.v1.VariablesRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
+	63,  // 44: ferret.wire.v1.VariablesRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
 	6,   // 45: ferret.wire.v1.VariablesRequest.debug_session_id:type_name -> ferret.wire.v1.DebugSessionId
-	10,  // 46: ferret.wire.v1.VariablesResponse.variables:type_name -> ferret.wire.v1.Variable
-	62,  // 47: ferret.wire.v1.EvaluateFrameRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
-	6,   // 48: ferret.wire.v1.EvaluateFrameRequest.debug_session_id:type_name -> ferret.wire.v1.DebugSessionId
-	9,   // 49: ferret.wire.v1.EvaluateFrameResponse.value:type_name -> ferret.wire.v1.DebugValue
-	62,  // 50: ferret.wire.v1.ReleaseDebugSessionRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
-	6,   // 51: ferret.wire.v1.ReleaseDebugSessionRequest.debug_session_id:type_name -> ferret.wire.v1.DebugSessionId
-	2,   // 52: ferret.wire.v1.WatchDebugResponse.kind:type_name -> ferret.wire.v1.DebugEventKind
-	7,   // 53: ferret.wire.v1.WatchDebugResponse.session:type_name -> ferret.wire.v1.DebugSession
-	65,  // 54: ferret.wire.v1.WatchDebugResponse.output_frame:type_name -> ferret.wire.v1.OutputFrame
-	62,  // 55: ferret.wire.v1.WatchDebugRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
-	6,   // 56: ferret.wire.v1.WatchDebugRequest.debug_session_id:type_name -> ferret.wire.v1.DebugSessionId
-	60,  // 57: ferret.wire.v1.DebugResultEvent.location:type_name -> ferret.wire.v1.Range
-	58,  // 58: ferret.wire.v1.DebugResultEvent.output:type_name -> ferret.wire.v1.Output
-	59,  // 59: ferret.wire.v1.DebugResultEvent.error:type_name -> ferret.wire.v1.Failure
-	5,   // 60: ferret.wire.v1.DebugResultEvent.context_failure:type_name -> ferret.wire.v1.ContextFailure
-	45,  // 61: ferret.wire.v1.DebugCommandResult.event:type_name -> ferret.wire.v1.DebugResultEvent
-	59,  // 62: ferret.wire.v1.DebugCommandResult.error:type_name -> ferret.wire.v1.Failure
-	5,   // 63: ferret.wire.v1.DebugCommandResult.context_failure:type_name -> ferret.wire.v1.ContextFailure
-	62,  // 64: ferret.wire.v1.RunCommandRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
-	6,   // 65: ferret.wire.v1.RunCommandRequest.debug_session_id:type_name -> ferret.wire.v1.DebugSessionId
-	4,   // 66: ferret.wire.v1.RunCommandRequest.command:type_name -> ferret.wire.v1.DebugCommand
-	46,  // 67: ferret.wire.v1.RunCommandResponse.result:type_name -> ferret.wire.v1.DebugCommandResult
-	65,  // 68: ferret.wire.v1.RunCommandResponse.output_frame:type_name -> ferret.wire.v1.OutputFrame
-	66,  // 69: ferret.wire.v1.BreakpointRequest.position:type_name -> ferret.wire.v1.Position
-	28,  // 70: ferret.wire.v1.BreakpointRequest.options:type_name -> ferret.wire.v1.BreakpointOptions
-	62,  // 71: ferret.wire.v1.ReplaceBreakpointsRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
-	6,   // 72: ferret.wire.v1.ReplaceBreakpointsRequest.debug_session_id:type_name -> ferret.wire.v1.DebugSessionId
-	49,  // 73: ferret.wire.v1.ReplaceBreakpointsRequest.requests:type_name -> ferret.wire.v1.BreakpointRequest
-	8,   // 74: ferret.wire.v1.ReplaceBreakpointsResponse.breakpoints:type_name -> ferret.wire.v1.Breakpoint
-	62,  // 75: ferret.wire.v1.BreakpointsRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
-	6,   // 76: ferret.wire.v1.BreakpointsRequest.debug_session_id:type_name -> ferret.wire.v1.DebugSessionId
-	8,   // 77: ferret.wire.v1.BreakpointsResponse.breakpoints:type_name -> ferret.wire.v1.Breakpoint
-	62,  // 78: ferret.wire.v1.LocalsRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
-	6,   // 79: ferret.wire.v1.LocalsRequest.debug_session_id:type_name -> ferret.wire.v1.DebugSessionId
-	10,  // 80: ferret.wire.v1.LocalsResponse.variables:type_name -> ferret.wire.v1.Variable
-	62,  // 81: ferret.wire.v1.EvaluateRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
-	6,   // 82: ferret.wire.v1.EvaluateRequest.debug_session_id:type_name -> ferret.wire.v1.DebugSessionId
-	9,   // 83: ferret.wire.v1.EvaluateResponse.value:type_name -> ferret.wire.v1.DebugValue
-	47,  // 84: ferret.wire.v1.DebugService.RunCommand:input_type -> ferret.wire.v1.RunCommandRequest
-	50,  // 85: ferret.wire.v1.DebugService.ReplaceBreakpoints:input_type -> ferret.wire.v1.ReplaceBreakpointsRequest
-	52,  // 86: ferret.wire.v1.DebugService.Breakpoints:input_type -> ferret.wire.v1.BreakpointsRequest
-	54,  // 87: ferret.wire.v1.DebugService.Locals:input_type -> ferret.wire.v1.LocalsRequest
-	56,  // 88: ferret.wire.v1.DebugService.Evaluate:input_type -> ferret.wire.v1.EvaluateRequest
-	12,  // 89: ferret.wire.v1.DebugService.CreateDebugSession:input_type -> ferret.wire.v1.CreateDebugSessionRequest
-	14,  // 90: ferret.wire.v1.DebugService.Start:input_type -> ferret.wire.v1.StartRequest
-	29,  // 91: ferret.wire.v1.DebugService.SetBreakpoint:input_type -> ferret.wire.v1.SetBreakpointRequest
-	31,  // 92: ferret.wire.v1.DebugService.DeleteBreakpoint:input_type -> ferret.wire.v1.DeleteBreakpointRequest
-	16,  // 93: ferret.wire.v1.DebugService.Continue:input_type -> ferret.wire.v1.ContinueRequest
-	18,  // 94: ferret.wire.v1.DebugService.Pause:input_type -> ferret.wire.v1.PauseRequest
-	20,  // 95: ferret.wire.v1.DebugService.StepOver:input_type -> ferret.wire.v1.StepOverRequest
-	22,  // 96: ferret.wire.v1.DebugService.StepIn:input_type -> ferret.wire.v1.StepInRequest
-	24,  // 97: ferret.wire.v1.DebugService.StepOut:input_type -> ferret.wire.v1.StepOutRequest
-	33,  // 98: ferret.wire.v1.DebugService.Frames:input_type -> ferret.wire.v1.FramesRequest
-	35,  // 99: ferret.wire.v1.DebugService.FrameLocals:input_type -> ferret.wire.v1.FrameLocalsRequest
-	37,  // 100: ferret.wire.v1.DebugService.Variables:input_type -> ferret.wire.v1.VariablesRequest
-	39,  // 101: ferret.wire.v1.DebugService.EvaluateFrame:input_type -> ferret.wire.v1.EvaluateFrameRequest
-	26,  // 102: ferret.wire.v1.DebugService.Terminate:input_type -> ferret.wire.v1.TerminateRequest
-	41,  // 103: ferret.wire.v1.DebugService.ReleaseDebugSession:input_type -> ferret.wire.v1.ReleaseDebugSessionRequest
-	44,  // 104: ferret.wire.v1.DebugService.WatchDebug:input_type -> ferret.wire.v1.WatchDebugRequest
-	48,  // 105: ferret.wire.v1.DebugService.RunCommand:output_type -> ferret.wire.v1.RunCommandResponse
-	51,  // 106: ferret.wire.v1.DebugService.ReplaceBreakpoints:output_type -> ferret.wire.v1.ReplaceBreakpointsResponse
-	53,  // 107: ferret.wire.v1.DebugService.Breakpoints:output_type -> ferret.wire.v1.BreakpointsResponse
-	55,  // 108: ferret.wire.v1.DebugService.Locals:output_type -> ferret.wire.v1.LocalsResponse
-	57,  // 109: ferret.wire.v1.DebugService.Evaluate:output_type -> ferret.wire.v1.EvaluateResponse
-	13,  // 110: ferret.wire.v1.DebugService.CreateDebugSession:output_type -> ferret.wire.v1.CreateDebugSessionResponse
-	15,  // 111: ferret.wire.v1.DebugService.Start:output_type -> ferret.wire.v1.StartResponse
-	30,  // 112: ferret.wire.v1.DebugService.SetBreakpoint:output_type -> ferret.wire.v1.SetBreakpointResponse
-	32,  // 113: ferret.wire.v1.DebugService.DeleteBreakpoint:output_type -> ferret.wire.v1.DeleteBreakpointResponse
-	17,  // 114: ferret.wire.v1.DebugService.Continue:output_type -> ferret.wire.v1.ContinueResponse
-	19,  // 115: ferret.wire.v1.DebugService.Pause:output_type -> ferret.wire.v1.PauseResponse
-	21,  // 116: ferret.wire.v1.DebugService.StepOver:output_type -> ferret.wire.v1.StepOverResponse
-	23,  // 117: ferret.wire.v1.DebugService.StepIn:output_type -> ferret.wire.v1.StepInResponse
-	25,  // 118: ferret.wire.v1.DebugService.StepOut:output_type -> ferret.wire.v1.StepOutResponse
-	34,  // 119: ferret.wire.v1.DebugService.Frames:output_type -> ferret.wire.v1.FramesResponse
-	36,  // 120: ferret.wire.v1.DebugService.FrameLocals:output_type -> ferret.wire.v1.FrameLocalsResponse
-	38,  // 121: ferret.wire.v1.DebugService.Variables:output_type -> ferret.wire.v1.VariablesResponse
-	40,  // 122: ferret.wire.v1.DebugService.EvaluateFrame:output_type -> ferret.wire.v1.EvaluateFrameResponse
-	27,  // 123: ferret.wire.v1.DebugService.Terminate:output_type -> ferret.wire.v1.TerminateResponse
-	42,  // 124: ferret.wire.v1.DebugService.ReleaseDebugSession:output_type -> ferret.wire.v1.ReleaseDebugSessionResponse
-	43,  // 125: ferret.wire.v1.DebugService.WatchDebug:output_type -> ferret.wire.v1.WatchDebugResponse
-	105, // [105:126] is the sub-list for method output_type
-	84,  // [84:105] is the sub-list for method input_type
-	84,  // [84:84] is the sub-list for extension type_name
-	84,  // [84:84] is the sub-list for extension extendee
-	0,   // [0:84] is the sub-list for field type_name
+	58,  // 46: ferret.wire.v1.VariablesRequest.page:type_name -> ferret.wire.v1.VariablePage
+	10,  // 47: ferret.wire.v1.VariablesResponse.variables:type_name -> ferret.wire.v1.Variable
+	63,  // 48: ferret.wire.v1.EvaluateFrameRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
+	6,   // 49: ferret.wire.v1.EvaluateFrameRequest.debug_session_id:type_name -> ferret.wire.v1.DebugSessionId
+	9,   // 50: ferret.wire.v1.EvaluateFrameResponse.value:type_name -> ferret.wire.v1.DebugValue
+	63,  // 51: ferret.wire.v1.ReleaseDebugSessionRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
+	6,   // 52: ferret.wire.v1.ReleaseDebugSessionRequest.debug_session_id:type_name -> ferret.wire.v1.DebugSessionId
+	2,   // 53: ferret.wire.v1.WatchDebugResponse.kind:type_name -> ferret.wire.v1.DebugEventKind
+	7,   // 54: ferret.wire.v1.WatchDebugResponse.session:type_name -> ferret.wire.v1.DebugSession
+	66,  // 55: ferret.wire.v1.WatchDebugResponse.output_frame:type_name -> ferret.wire.v1.OutputFrame
+	63,  // 56: ferret.wire.v1.WatchDebugRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
+	6,   // 57: ferret.wire.v1.WatchDebugRequest.debug_session_id:type_name -> ferret.wire.v1.DebugSessionId
+	61,  // 58: ferret.wire.v1.DebugResultEvent.location:type_name -> ferret.wire.v1.Range
+	59,  // 59: ferret.wire.v1.DebugResultEvent.output:type_name -> ferret.wire.v1.Output
+	60,  // 60: ferret.wire.v1.DebugResultEvent.error:type_name -> ferret.wire.v1.Failure
+	5,   // 61: ferret.wire.v1.DebugResultEvent.context_failure:type_name -> ferret.wire.v1.ContextFailure
+	45,  // 62: ferret.wire.v1.DebugCommandResult.event:type_name -> ferret.wire.v1.DebugResultEvent
+	60,  // 63: ferret.wire.v1.DebugCommandResult.error:type_name -> ferret.wire.v1.Failure
+	5,   // 64: ferret.wire.v1.DebugCommandResult.context_failure:type_name -> ferret.wire.v1.ContextFailure
+	63,  // 65: ferret.wire.v1.RunCommandRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
+	6,   // 66: ferret.wire.v1.RunCommandRequest.debug_session_id:type_name -> ferret.wire.v1.DebugSessionId
+	4,   // 67: ferret.wire.v1.RunCommandRequest.command:type_name -> ferret.wire.v1.DebugCommand
+	46,  // 68: ferret.wire.v1.RunCommandResponse.result:type_name -> ferret.wire.v1.DebugCommandResult
+	66,  // 69: ferret.wire.v1.RunCommandResponse.output_frame:type_name -> ferret.wire.v1.OutputFrame
+	67,  // 70: ferret.wire.v1.BreakpointRequest.position:type_name -> ferret.wire.v1.Position
+	28,  // 71: ferret.wire.v1.BreakpointRequest.options:type_name -> ferret.wire.v1.BreakpointOptions
+	63,  // 72: ferret.wire.v1.ReplaceBreakpointsRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
+	6,   // 73: ferret.wire.v1.ReplaceBreakpointsRequest.debug_session_id:type_name -> ferret.wire.v1.DebugSessionId
+	49,  // 74: ferret.wire.v1.ReplaceBreakpointsRequest.requests:type_name -> ferret.wire.v1.BreakpointRequest
+	8,   // 75: ferret.wire.v1.ReplaceBreakpointsResponse.breakpoints:type_name -> ferret.wire.v1.Breakpoint
+	63,  // 76: ferret.wire.v1.BreakpointsRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
+	6,   // 77: ferret.wire.v1.BreakpointsRequest.debug_session_id:type_name -> ferret.wire.v1.DebugSessionId
+	8,   // 78: ferret.wire.v1.BreakpointsResponse.breakpoints:type_name -> ferret.wire.v1.Breakpoint
+	63,  // 79: ferret.wire.v1.LocalsRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
+	6,   // 80: ferret.wire.v1.LocalsRequest.debug_session_id:type_name -> ferret.wire.v1.DebugSessionId
+	10,  // 81: ferret.wire.v1.LocalsResponse.variables:type_name -> ferret.wire.v1.Variable
+	63,  // 82: ferret.wire.v1.EvaluateRequest.connection_id:type_name -> ferret.wire.v1.ConnectionId
+	6,   // 83: ferret.wire.v1.EvaluateRequest.debug_session_id:type_name -> ferret.wire.v1.DebugSessionId
+	9,   // 84: ferret.wire.v1.EvaluateResponse.value:type_name -> ferret.wire.v1.DebugValue
+	47,  // 85: ferret.wire.v1.DebugService.RunCommand:input_type -> ferret.wire.v1.RunCommandRequest
+	50,  // 86: ferret.wire.v1.DebugService.ReplaceBreakpoints:input_type -> ferret.wire.v1.ReplaceBreakpointsRequest
+	52,  // 87: ferret.wire.v1.DebugService.Breakpoints:input_type -> ferret.wire.v1.BreakpointsRequest
+	54,  // 88: ferret.wire.v1.DebugService.Locals:input_type -> ferret.wire.v1.LocalsRequest
+	56,  // 89: ferret.wire.v1.DebugService.Evaluate:input_type -> ferret.wire.v1.EvaluateRequest
+	12,  // 90: ferret.wire.v1.DebugService.CreateDebugSession:input_type -> ferret.wire.v1.CreateDebugSessionRequest
+	14,  // 91: ferret.wire.v1.DebugService.Start:input_type -> ferret.wire.v1.StartRequest
+	29,  // 92: ferret.wire.v1.DebugService.SetBreakpoint:input_type -> ferret.wire.v1.SetBreakpointRequest
+	31,  // 93: ferret.wire.v1.DebugService.DeleteBreakpoint:input_type -> ferret.wire.v1.DeleteBreakpointRequest
+	16,  // 94: ferret.wire.v1.DebugService.Continue:input_type -> ferret.wire.v1.ContinueRequest
+	18,  // 95: ferret.wire.v1.DebugService.Pause:input_type -> ferret.wire.v1.PauseRequest
+	20,  // 96: ferret.wire.v1.DebugService.StepOver:input_type -> ferret.wire.v1.StepOverRequest
+	22,  // 97: ferret.wire.v1.DebugService.StepIn:input_type -> ferret.wire.v1.StepInRequest
+	24,  // 98: ferret.wire.v1.DebugService.StepOut:input_type -> ferret.wire.v1.StepOutRequest
+	33,  // 99: ferret.wire.v1.DebugService.Frames:input_type -> ferret.wire.v1.FramesRequest
+	35,  // 100: ferret.wire.v1.DebugService.FrameLocals:input_type -> ferret.wire.v1.FrameLocalsRequest
+	37,  // 101: ferret.wire.v1.DebugService.Variables:input_type -> ferret.wire.v1.VariablesRequest
+	39,  // 102: ferret.wire.v1.DebugService.EvaluateFrame:input_type -> ferret.wire.v1.EvaluateFrameRequest
+	26,  // 103: ferret.wire.v1.DebugService.Terminate:input_type -> ferret.wire.v1.TerminateRequest
+	41,  // 104: ferret.wire.v1.DebugService.ReleaseDebugSession:input_type -> ferret.wire.v1.ReleaseDebugSessionRequest
+	44,  // 105: ferret.wire.v1.DebugService.WatchDebug:input_type -> ferret.wire.v1.WatchDebugRequest
+	48,  // 106: ferret.wire.v1.DebugService.RunCommand:output_type -> ferret.wire.v1.RunCommandResponse
+	51,  // 107: ferret.wire.v1.DebugService.ReplaceBreakpoints:output_type -> ferret.wire.v1.ReplaceBreakpointsResponse
+	53,  // 108: ferret.wire.v1.DebugService.Breakpoints:output_type -> ferret.wire.v1.BreakpointsResponse
+	55,  // 109: ferret.wire.v1.DebugService.Locals:output_type -> ferret.wire.v1.LocalsResponse
+	57,  // 110: ferret.wire.v1.DebugService.Evaluate:output_type -> ferret.wire.v1.EvaluateResponse
+	13,  // 111: ferret.wire.v1.DebugService.CreateDebugSession:output_type -> ferret.wire.v1.CreateDebugSessionResponse
+	15,  // 112: ferret.wire.v1.DebugService.Start:output_type -> ferret.wire.v1.StartResponse
+	30,  // 113: ferret.wire.v1.DebugService.SetBreakpoint:output_type -> ferret.wire.v1.SetBreakpointResponse
+	32,  // 114: ferret.wire.v1.DebugService.DeleteBreakpoint:output_type -> ferret.wire.v1.DeleteBreakpointResponse
+	17,  // 115: ferret.wire.v1.DebugService.Continue:output_type -> ferret.wire.v1.ContinueResponse
+	19,  // 116: ferret.wire.v1.DebugService.Pause:output_type -> ferret.wire.v1.PauseResponse
+	21,  // 117: ferret.wire.v1.DebugService.StepOver:output_type -> ferret.wire.v1.StepOverResponse
+	23,  // 118: ferret.wire.v1.DebugService.StepIn:output_type -> ferret.wire.v1.StepInResponse
+	25,  // 119: ferret.wire.v1.DebugService.StepOut:output_type -> ferret.wire.v1.StepOutResponse
+	34,  // 120: ferret.wire.v1.DebugService.Frames:output_type -> ferret.wire.v1.FramesResponse
+	36,  // 121: ferret.wire.v1.DebugService.FrameLocals:output_type -> ferret.wire.v1.FrameLocalsResponse
+	38,  // 122: ferret.wire.v1.DebugService.Variables:output_type -> ferret.wire.v1.VariablesResponse
+	40,  // 123: ferret.wire.v1.DebugService.EvaluateFrame:output_type -> ferret.wire.v1.EvaluateFrameResponse
+	27,  // 124: ferret.wire.v1.DebugService.Terminate:output_type -> ferret.wire.v1.TerminateResponse
+	42,  // 125: ferret.wire.v1.DebugService.ReleaseDebugSession:output_type -> ferret.wire.v1.ReleaseDebugSessionResponse
+	43,  // 126: ferret.wire.v1.DebugService.WatchDebug:output_type -> ferret.wire.v1.WatchDebugResponse
+	106, // [106:127] is the sub-list for method output_type
+	85,  // [85:106] is the sub-list for method input_type
+	85,  // [85:85] is the sub-list for extension type_name
+	85,  // [85:85] is the sub-list for extension extendee
+	0,   // [0:85] is the sub-list for field type_name
 }
 
 func init() { file_ferret_wire_v1_debug_proto_init() }
@@ -3679,6 +3781,7 @@ func file_ferret_wire_v1_debug_proto_init() {
 	file_ferret_wire_v1_source_proto_init()
 	file_ferret_wire_v1_value_proto_init()
 	file_ferret_wire_v1_debug_proto_msgTypes[2].OneofWrappers = []any{}
+	file_ferret_wire_v1_debug_proto_msgTypes[3].OneofWrappers = []any{}
 	file_ferret_wire_v1_debug_proto_msgTypes[5].OneofWrappers = []any{}
 	file_ferret_wire_v1_debug_proto_msgTypes[6].OneofWrappers = []any{}
 	type x struct{}
@@ -3687,7 +3790,7 @@ func file_ferret_wire_v1_debug_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ferret_wire_v1_debug_proto_rawDesc), len(file_ferret_wire_v1_debug_proto_rawDesc)),
 			NumEnums:      6,
-			NumMessages:   52,
+			NumMessages:   53,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

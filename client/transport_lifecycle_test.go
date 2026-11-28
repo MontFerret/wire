@@ -73,7 +73,7 @@ func (s *constructorStream) RecvMsg(message any) error {
 		}
 
 		out.ConnectionId = &wirev1.ConnectionId{Value: "known-connection"}
-		out.Protocol = &wirev1.ProtocolInfo{Name: "ferret.wire", Version: "v1"}
+		out.Protocol = &wirev1.ProtocolInfo{Name: "ferret.wire", Version: "v2"}
 		out.OutputFramingVersion = 1
 		out.RuntimeVersion = []byte("version")
 
@@ -164,7 +164,7 @@ func TestConstructorRollbackRetainsKnownAllocationErrorsAndMetadata(t *testing.T
 	type contextKey struct{}
 	logicalErr, transportErr := errors.New("logical cleanup"), errors.New("channel cleanup")
 	for _, mode := range []string{"borrowed", "owned"} {
-		for _, failure := range []string{"malformed", "cancellation"} {
+		for _, failure := range []string{"malformed", "legacy", "cancellation"} {
 			t.Run(mode+"/"+failure, func(t *testing.T) {
 				ctx, cancel := context.WithCancel(metadata.AppendToOutgoingContext(context.WithValue(testClientContext(t), contextKey{}, "value"), "startup", "retained"))
 				defer cancel()
@@ -172,8 +172,14 @@ func TestConstructorRollbackRetainsKnownAllocationErrorsAndMetadata(t *testing.T
 					return &constructorStream{ctx: streamCtx, first: func(out *wirev1.ConnectResponse) error {
 						out.ConnectionId = &wirev1.ConnectionId{Value: "known"}
 
+						if failure == "legacy" {
+							out.Protocol = &wirev1.ProtocolInfo{Name: "ferret.wire", Version: "v1"}
+							out.OutputFramingVersion = 1
+							out.RuntimeVersion = []byte{}
+						}
+
 						if failure == "cancellation" {
-							out.Protocol = &wirev1.ProtocolInfo{Name: "wire", Version: "v1"}
+							out.Protocol = &wirev1.ProtocolInfo{Name: "ferret.wire", Version: "v2"}
 							out.OutputFramingVersion = 1
 							out.RuntimeVersion = []byte{}
 							cancel()
@@ -412,7 +418,7 @@ func TestConstructorPublicationCancellationRace(t *testing.T) {
 					close(entered)
 					<-allow
 					out.ConnectionId = &wirev1.ConnectionId{Value: "known"}
-					out.Protocol = &wirev1.ProtocolInfo{Name: "wire", Version: "v1"}
+					out.Protocol = &wirev1.ProtocolInfo{Name: "ferret.wire", Version: "v2"}
 					out.OutputFramingVersion = 1
 					out.RuntimeVersion = []byte{}
 

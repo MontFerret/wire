@@ -789,7 +789,7 @@ func TestDebugUsesUnifiedSessionAndPreservesWireState(t *testing.T) {
 		t.Fatalf("core did not preserve API variables: %#v, %v", locals, err)
 	}
 
-	variables, err := connection.Variables(context.Background(), opened.ID, debugger.ValueReference(23))
+	variables, err := connection.Variables(context.Background(), opened.ID, debugger.ValueReference(23), debugger.VariablePage{})
 	if err != nil || !reflect.DeepEqual(variables, debugSession.locals) {
 		t.Fatalf("core did not preserve expanded API variables: %#v, %v", variables, err)
 	}

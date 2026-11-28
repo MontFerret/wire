@@ -6,7 +6,7 @@ GOLANGCI_LINT_DIR = $(DIR_BIN)/tools/golangci-lint/$(GOLANGCI_LINT_VERSION)
 GOLANGCI_LINT_SUFFIX := $(if $(filter windows,$(shell go env GOHOSTOS)),.exe)
 GOLANGCI_LINT = $(GOLANGCI_LINT_DIR)/golangci-lint$(GOLANGCI_LINT_SUFFIX)
 
-.PHONY: build check-ferret-tidy check-fmt check-generate check-tidy fmt generate install-lint lint proto-breaking proto-lint test test-ferret test-ferret-race test-race vet
+.PHONY: build check-ferret-tidy check-fmt check-generate check-tidy fmt generate install-lint lint proto-breaking proto-lint test test-ferret test-ferret-race test-race test-inspection-386 vet
 
 build:
 	go build ./...
@@ -60,6 +60,9 @@ check-ferret-tidy:
 
 test:
 	go test ./...
+
+test-inspection-386:
+	GOARCH=386 go test ./client ./server/internal/core ./server/internal/grpcserver ./test/integration -run 'Test(DebugValueCountsAreDetached|DebuggerResponseValidation|WireVariablePageValidation|RemoteVariablePageValidation|VariablePageRoundTrip|DebugValueReferenceValidation)'
 
 test-race:
 	go test -race ./...

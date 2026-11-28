@@ -3,6 +3,8 @@ package grpcserver
 import (
 	"context"
 
+	"google.golang.org/protobuf/proto"
+
 	"github.com/MontFerret/api/debugger"
 	wirev1 "github.com/MontFerret/wire/gen/ferret/wire/v1"
 	"github.com/MontFerret/wire/server/internal/core"
@@ -78,7 +80,7 @@ func (s *DebugService) Variables(ctx context.Context, request *wirev1.VariablesR
 
 	reference, err := debuggerIDFromProto[debugger.ValueReference](request.GetReference(), "value reference")
 	if err != nil {
-		return nil, rpcError(err)
+		return nil, rpcError(&core.DomainError{Kind: core.ErrorKindInvalidReferenceEncoding, Message: "invalid value reference", Cause: debugger.ErrInvalidValueReference})
 	}
 
 	session, err := resources.DebugSession(operation, core.DebugSessionID(request.GetDebugSessionId().GetValue()))
@@ -86,9 +88,28 @@ func (s *DebugService) Variables(ctx context.Context, request *wirev1.VariablesR
 		return nil, rpcError(err)
 	}
 
-	values, err := session.Variables(operation, reference)
+	operation, stopDelivery := core.OperationContext(operation, session.DeliveryContext())
+	defer stopDelivery()
+
+	page := request.GetPage()
+
+	values, err := session.Variables(operation, reference, debugger.VariablePage{
+		Filter: debugger.VariableFilter(page.GetFilter()), Start: page.GetStart(), Count: page.GetCount(),
+	})
 	if err != nil {
 		return nil, rpcError(err)
+	}
+
+	// String lengths alone give a cheap lower bound before UTF-8 scans or conversion.
+	remaining := s.maxOutbound
+	for _, item := range values {
+		for _, field := range [...]string{item.Name, item.Value.Type, item.Value.Display} {
+			if len(field) > remaining {
+				return nil, outboundLimitError("variable page exceeds outbound message limit")
+			}
+
+			remaining -= len(field)
+		}
 	}
 
 	result, err := variablesToProto(values)
@@ -96,7 +117,16 @@ func (s *DebugService) Variables(ctx context.Context, request *wirev1.VariablesR
 		return nil, rpcError(err)
 	}
 
-	return &wirev1.VariablesResponse{Variables: result}, nil
+	response := &wirev1.VariablesResponse{Variables: result}
+	if proto.Size(response) > s.maxOutbound {
+		return nil, outboundLimitError("variable page exceeds outbound message limit")
+	}
+
+	if err := operation.Err(); err != nil {
+		return nil, rpcError(err)
+	}
+
+	return response, nil
 }
 
 // EvaluateFrame evaluates in a stopped frame and converts the resulting debugger value.

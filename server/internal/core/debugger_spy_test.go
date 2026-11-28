@@ -19,7 +19,7 @@ type spyDebugger struct {
 	breakpoints      map[debugger.BreakpointID]debugger.Breakpoint
 	frames           []debugger.Frame
 	locals           []debugger.Variable
-	variables        func(debugger.ValueReference) ([]debugger.Variable, error)
+	variables        func(debugger.ValueReference, debugger.VariablePage) ([]debugger.Variable, error)
 	setCalls         int
 	deleteCalls      int
 	pauseCalls       int
@@ -172,9 +172,9 @@ func (d *spyDebugger) FrameLocals(_ context.Context, _ int) ([]debugger.Variable
 	return append([]debugger.Variable(nil), d.locals...), nil
 }
 
-func (d *spyDebugger) Variables(_ context.Context, reference debugger.ValueReference) ([]debugger.Variable, error) {
+func (d *spyDebugger) Variables(_ context.Context, reference debugger.ValueReference, page debugger.VariablePage) ([]debugger.Variable, error) {
 	if d.variables != nil {
-		return d.variables(reference)
+		return d.variables(reference, page)
 	}
 
 	return append([]debugger.Variable(nil), d.locals...), nil

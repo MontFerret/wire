@@ -250,12 +250,12 @@ func (d *remoteDebugSession) FrameLocals(ctx context.Context, frame int) ([]debu
 	return d.session.FrameLocals(ctx, frame)
 }
 
-func (d *remoteDebugSession) Variables(ctx context.Context, reference debugger.ValueReference) ([]debugger.Variable, error) {
+func (d *remoteDebugSession) Variables(ctx context.Context, reference debugger.ValueReference, page debugger.VariablePage) ([]debugger.Variable, error) {
 	if err := d.operationError(ctx); err != nil {
 		return nil, err
 	}
 
-	return d.session.Variables(ctx, reference)
+	return d.session.Variables(ctx, reference, page)
 }
 
 func (d *remoteDebugSession) Evaluate(ctx context.Context, expression string) (debugger.Value, error) {

@@ -29,6 +29,9 @@ const (
 	CategoryWatcherLagged
 	CategoryBreakpointNotFound
 	CategorySessionNotFound
+	CategoryInvalidVariablePage
+	CategoryInvalidValueReference
+	CategoryUnsupportedInspectionView
 )
 
 // Error returns the sanitized terminal failure message.

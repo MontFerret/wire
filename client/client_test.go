@@ -40,6 +40,7 @@ type (
 
 		mu                    sync.Mutex
 		handshake             *wirev1.ConnectResponse
+		legacy                bool
 		connectErr            error
 		connectDone           chan struct{}
 		plans                 int
@@ -63,7 +64,7 @@ type (
 	}
 )
 
-func (s *clientTestServer) Connect(_ *wirev1.ConnectRequest, stream wirev1.RuntimeService_ConnectServer) error {
+func (s *clientTestServer) Connect(request *wirev1.ConnectRequest, stream wirev1.RuntimeService_ConnectServer) error {
 	if s.connectDone != nil {
 		defer close(s.connectDone)
 	}
@@ -72,13 +73,22 @@ func (s *clientTestServer) Connect(_ *wirev1.ConnectRequest, stream wirev1.Runti
 		return s.connectErr
 	}
 
+	// Alpha.5 required output framing and ignored unknown request fields.
+	if s.legacy && request.GetOutputFramingVersion() != 1 {
+		return status.Error(codes.Unimplemented, "unsupported output framing version")
+	}
+
 	response := s.handshake
 	if response == nil {
 		response = &wirev1.ConnectResponse{OutputFramingVersion: 1,
 			ConnectionId:   &wirev1.ConnectionId{Value: "connection"},
-			Protocol:       &wirev1.ProtocolInfo{Name: "ferret.wire", Version: "v1"},
+			Protocol:       &wirev1.ProtocolInfo{Name: "ferret.wire", Version: "v2"},
 			RuntimeVersion: []byte{},
 		}
+	}
+
+	if s.legacy {
+		response.Protocol.Version = "v1"
 	}
 
 	if err := stream.Send(response); err != nil {

@@ -73,8 +73,6 @@ func New(runtime api.Runtime, options ...Option) (*Server, error) {
 	}
 
 	info := grpcserver.Handshake{
-		ProtocolName:      protocolName,
-		ProtocolVersion:   protocolVersion,
 		RuntimeName:       configured.runtimeIdentity.Name,
 		RuntimeVersion:    configured.runtimeIdentity.Version,
 		RuntimeInstanceID: configured.runtimeIdentity.InstanceID,

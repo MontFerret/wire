@@ -127,7 +127,7 @@ func newOutputTransportFixture(t testing.TB, output *transportOutput, hosted *tr
 	env := newIntegrationEnvWithDialOptions(t, runtime, []grpc.DialOption{grpc.WithStatsHandler(compression)}, options...)
 	ctx := testContext(t)
 
-	connect, err := wirev1.NewRuntimeServiceClient(env.conn).Connect(ctx, &wirev1.ConnectRequest{OutputFramingVersion: outputstream.Version})
+	connect, err := wirev1.NewRuntimeServiceClient(env.conn).Connect(ctx, &wirev1.ConnectRequest{ProtocolVersion: "v2", OutputFramingVersion: outputstream.Version})
 	if err != nil {
 		t.Fatal(err)
 	}

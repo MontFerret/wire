@@ -369,6 +369,17 @@ observe its retained settlement result. Successful return means managed cleanup
 settled. Wire never closes the borrowed host runtime. See the
 [serving lifecycle](architecture.md#public-serving-lifecycle).
 
+## Debugger inspection limits
+
+Connect checks the exact Wire revision before quota admission or the hosted
+Version call. Both peers validate inspection ranges and integer widths. While
+stopped, the server admits one hosted read of at most 1,000 children and
+checks the complete protobuf response against `MaxOutboundMessageBytes`.
+A page that exceeds the budget fails with ResourceExhausted and no prefix.
+This can occur after hosted handles have been committed. Clients can retry a
+smaller range at the same stop. Names are validated as UTF-8 and preserved
+byte-for-byte, including empty keys and literal U+FFFD characters.
+
 ## Encoded output limits
 
 Framing version 1 is mandatory during Connect; incompatible peers cannot allocate

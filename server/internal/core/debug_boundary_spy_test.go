@@ -65,7 +65,7 @@ func (d *boundaryDebugger) FrameLocals(_ context.Context, _ int) ([]debugger.Var
 	return []debugger.Variable{{Name: "frame"}}, nil
 }
 
-func (d *boundaryDebugger) Variables(_ context.Context, _ debugger.ValueReference) ([]debugger.Variable, error) {
+func (d *boundaryDebugger) Variables(_ context.Context, _ debugger.ValueReference, _ debugger.VariablePage) ([]debugger.Variable, error) {
 	if err := d.record("variables"); err != nil {
 		return nil, err
 	}
@@ -139,7 +139,7 @@ func (d *borrowedInspectionDebugger) FrameLocals(_ context.Context, _ int) ([]de
 	return d.locals, nil
 }
 
-func (d *borrowedInspectionDebugger) Variables(_ context.Context, _ debugger.ValueReference) ([]debugger.Variable, error) {
+func (d *borrowedInspectionDebugger) Variables(_ context.Context, _ debugger.ValueReference, _ debugger.VariablePage) ([]debugger.Variable, error) {
 	return d.values, nil
 }
 

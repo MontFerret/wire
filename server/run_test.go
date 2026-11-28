@@ -363,7 +363,7 @@ func TestRunBudgetBoundsBackgroundShutdownAndRetainsCleanup(t *testing.T) {
 			remote := managedRemote(t, running.listener)
 			conn := managedClient(t, running.listener)
 
-			stream, err := wirev1.NewRuntimeServiceClient(conn).Connect(managedContext(t), &wirev1.ConnectRequest{OutputFramingVersion: 1})
+			stream, err := wirev1.NewRuntimeServiceClient(conn).Connect(managedContext(t), &wirev1.ConnectRequest{ProtocolVersion: "v2", OutputFramingVersion: 1})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -676,7 +676,7 @@ func TestRunTimeoutPreservesCompletedCleanupFailure(t *testing.T) {
 	running := startManaged(t, s, WithShutdownTimeout(50*time.Millisecond))
 	conn := managedClient(t, running.listener)
 
-	stream, err := wirev1.NewRuntimeServiceClient(conn).Connect(managedContext(t), &wirev1.ConnectRequest{OutputFramingVersion: 1})
+	stream, err := wirev1.NewRuntimeServiceClient(conn).Connect(managedContext(t), &wirev1.ConnectRequest{ProtocolVersion: "v2", OutputFramingVersion: 1})
 	if err != nil {
 		t.Fatal(err)
 	}

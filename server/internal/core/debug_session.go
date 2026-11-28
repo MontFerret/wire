@@ -365,20 +365,26 @@ func (d *DebugSession) FrameLocals(ctx context.Context, frame int) ([]debugger.V
 		return nil, invalidState("frame locals failed", err)
 	}
 
-	return append([]debugger.Variable(nil), values...), nil
+	return cloneDebugVariables(values), nil
 }
 
 // Variables expands a positive value reference while the debugger is stopped.
 func (d *DebugSession) Variables(
 	ctx context.Context,
 	reference debugger.ValueReference,
+	page debugger.VariablePage,
 ) ([]debugger.Variable, error) {
 	if err := debugContextError(ctx); err != nil {
 		return nil, err
 	}
 
-	if reference <= 0 {
-		return nil, invalidRequest("value reference must be positive")
+	page, err := page.Normalize()
+	if err != nil {
+		return nil, &DomainError{Kind: ErrorKindInvalidVariablePage, Message: "invalid variable page", Cause: err}
+	}
+
+	if !reference.Valid() {
+		return nil, &DomainError{Kind: ErrorKindInvalidReferenceEncoding, Message: "invalid value reference", Cause: debugger.ErrInvalidValueReference}
 	}
 
 	d.operationMu.Lock()
@@ -391,18 +397,39 @@ func (d *DebugSession) Variables(
 	operation, cancel := OperationContext(ctx, d.ctx)
 	defer cancel()
 
+	if err := operation.Err(); err != nil {
+		return nil, err
+	}
+
 	values, err := panicboundary.Call(func() ([]debugger.Variable, error) {
-		return d.session.Variables(operation, reference)
+		return d.session.Variables(operation, reference, page)
 	})
+	if panicErr := d.poisonAfterRuntimePanic("read runtime debugger variables", err); panicErr != nil {
+		return nil, panicErr
+	}
+
+	if ctxErr := operation.Err(); ctxErr != nil {
+		return nil, ctxErr
+	}
+
 	if err != nil {
-		if panicErr := d.poisonAfterRuntimePanic("read runtime debugger variables", err); panicErr != nil {
-			return nil, panicErr
+		switch {
+		case errors.Is(err, debugger.ErrInvalidVariablePage):
+			return nil, &DomainError{Kind: ErrorKindInvalidVariablePage, Message: "invalid variable page", Cause: err}
+		case errors.Is(err, debugger.ErrInvalidValueReference):
+			return nil, &DomainError{Kind: ErrorKindInvalidValueReference, Message: "invalid value reference", Cause: err}
+		case errors.Is(err, errors.ErrUnsupported):
+			return nil, &DomainError{Kind: ErrorKindUnsupportedInspectionView, Message: "unsupported inspection view", Cause: err}
 		}
 
 		return nil, invalidState("variables failed", err)
 	}
 
-	return append([]debugger.Variable(nil), values...), nil
+	if int64(len(values)) > page.Count {
+		return nil, internalError(errors.New("hosted debugger exceeded variable page count"))
+	}
+
+	return cloneDebugVariables(values), nil
 }
 
 // EvaluateFrame evaluates an expression in a stopped frame with caller and session cancellation.
@@ -444,7 +471,7 @@ func (d *DebugSession) EvaluateFrame(
 		return debugger.Value{}, invalidState("evaluation failed", err)
 	}
 
-	return value, nil
+	return cloneDebugValue(value), nil
 }
 
 // Watch reserves a bounded subscription with the current snapshot.
@@ -999,7 +1026,7 @@ func (d *DebugSession) Locals(ctx context.Context) ([]debugger.Variable, error) 
 		return nil, invalidState("locals failed", err)
 	}
 
-	return append([]debugger.Variable(nil), values...), nil
+	return cloneDebugVariables(values), nil
 }
 
 // Evaluate invokes the hosted default-frame operation directly.
@@ -1027,7 +1054,7 @@ func (d *DebugSession) Evaluate(ctx context.Context, expression string) (debugge
 		return debugger.Value{}, invalidState("evaluation failed", err)
 	}
 
-	return value, nil
+	return cloneDebugValue(value), nil
 }
 
 // ReserveCommandStream bounds live command receivers, including Start's retained

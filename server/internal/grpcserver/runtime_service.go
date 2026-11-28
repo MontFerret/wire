@@ -7,6 +7,7 @@ import (
 	"github.com/MontFerret/api"
 	wirev1 "github.com/MontFerret/wire/gen/ferret/wire/v1"
 	"github.com/MontFerret/wire/internal/outputstream"
+	"github.com/MontFerret/wire/internal/protocol"
 	wireexecution "github.com/MontFerret/wire/pkg/execution"
 	"github.com/MontFerret/wire/server/internal/core"
 	"github.com/MontFerret/wire/server/internal/panicboundary"
@@ -24,6 +25,10 @@ var _ wirev1.RuntimeServiceServer = (*RuntimeService)(nil)
 
 // Connect keeps a logical connection alive for the stream and reclaims it when the stream ends.
 func (s *RuntimeService) Connect(request *wirev1.ConnectRequest, stream wirev1.RuntimeService_ConnectServer) error {
+	if request.GetProtocolVersion() != protocol.Version {
+		return rpcError(&core.DomainError{Kind: core.ErrorKindUnsupported, Message: "unsupported Wire protocol revision"})
+	}
+
 	if request.GetOutputFramingVersion() != outputstream.Version {
 		return rpcError(&core.DomainError{Kind: core.ErrorKindUnsupported, Message: "unsupported output framing version"})
 	}
@@ -57,7 +62,7 @@ func (s *RuntimeService) Connect(request *wirev1.ConnectRequest, stream wirev1.R
 
 	response := &wirev1.ConnectResponse{
 		ConnectionId:         &wirev1.ConnectionId{Value: string(connection.ID())},
-		Protocol:             protocolInfo(s.info),
+		Protocol:             protocolInfo(),
 		RuntimeIdentity:      runtimeIdentity(s.info),
 		RuntimeVersion:       []byte(version),
 		OutputFramingVersion: outputstream.Version,

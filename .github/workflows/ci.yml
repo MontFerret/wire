@@ -8,6 +8,18 @@ permissions:
   contents: read
 
 jobs:
+  root-minimum:
+    name: Root module on Go 1.25
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 1.25.x
+      - run: make test
+      - name: Test debugger integer widths on 386
+        run: make test-inspection-386
+
   go:
     name: Go (${{ matrix.os }})
     strategy:
@@ -21,7 +33,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
-          go-version: 1.25.x
+          go-version: 1.26.x
           cache: true
           cache-dependency-path: |
             go.sum
@@ -43,7 +55,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
-          go-version: 1.25.x
+          go-version: 1.26.x
           cache: true
           cache-dependency-path: |
             go.sum

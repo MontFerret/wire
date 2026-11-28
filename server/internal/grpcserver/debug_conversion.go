@@ -1,6 +1,8 @@
 package grpcserver
 
 import (
+	"unicode/utf8"
+
 	"github.com/MontFerret/api/debugger"
 	wirev1 "github.com/MontFerret/wire/gen/ferret/wire/v1"
 	wiredebugger "github.com/MontFerret/wire/pkg/debugger"
@@ -253,10 +255,22 @@ func debugValue(value debugger.Value) (*wirev1.DebugValue, error) {
 		return nil, err
 	}
 
-	return &wirev1.DebugValue{Type: value.Type, Display: value.Display, Reference: reference}, nil
+	if !utf8.ValidString(value.Type) || !utf8.ValidString(value.Display) {
+		return nil, runtimeConversionError("invalid UTF-8 in debug value")
+	}
+
+	if value.IndexedCount != nil && *value.IndexedCount < 0 || value.NamedCount != nil && *value.NamedCount < 0 {
+		return nil, runtimeConversionError("negative child count")
+	}
+
+	return &wirev1.DebugValue{Type: value.Type, Display: value.Display, Reference: reference, IndexedCount: value.IndexedCount, NamedCount: value.NamedCount}, nil
 }
 
 func variable(value debugger.Variable) (*wirev1.Variable, error) {
+	if !utf8.ValidString(value.Name) {
+		return nil, runtimeConversionError("invalid UTF-8 in variable name")
+	}
+
 	converted, err := debugValue(value.Value)
 	if err != nil {
 		return nil, err

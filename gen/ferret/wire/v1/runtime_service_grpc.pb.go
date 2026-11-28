@@ -33,7 +33,8 @@ type RuntimeServiceClient interface {
 	// Run publishes a one-shot invocation of the hosted api.Runtime.Run.
 	Run(ctx context.Context, in *RunRequest, opts ...grpc.CallOption) (*RunResponse, error)
 	// Servers apply finite host-configured limits to messages and logical resources.
-	// Connect creates the logical ownership scope for all resources created with
+	// Connect first validates the exact protocol revision and output framing.
+	// A compatible request creates the logical ownership scope for all resources created with
 	// the returned connection ID. The stream remains open for that scope's life.
 	Connect(ctx context.Context, in *ConnectRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ConnectResponse], error)
 	// CloseConnection commits deterministic cleanup of one logical connection.
@@ -97,7 +98,8 @@ type RuntimeServiceServer interface {
 	// Run publishes a one-shot invocation of the hosted api.Runtime.Run.
 	Run(context.Context, *RunRequest) (*RunResponse, error)
 	// Servers apply finite host-configured limits to messages and logical resources.
-	// Connect creates the logical ownership scope for all resources created with
+	// Connect first validates the exact protocol revision and output framing.
+	// A compatible request creates the logical ownership scope for all resources created with
 	// the returned connection ID. The stream remains open for that scope's life.
 	Connect(*ConnectRequest, grpc.ServerStreamingServer[ConnectResponse]) error
 	// CloseConnection commits deterministic cleanup of one logical connection.

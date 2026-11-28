@@ -54,7 +54,7 @@ func (s *handleServer) Connect(_ *wirev1.ConnectRequest, stream wirev1.RuntimeSe
 
 	if err := stream.Send(&wirev1.ConnectResponse{OutputFramingVersion: 1,
 		ConnectionId:   &wirev1.ConnectionId{Value: id},
-		Protocol:       &wirev1.ProtocolInfo{Name: "ferret.wire", Version: "v1"},
+		Protocol:       &wirev1.ProtocolInfo{Name: "ferret.wire", Version: "v2"},
 		RuntimeVersion: []byte{},
 	}); err != nil {
 		return err
@@ -400,7 +400,7 @@ func TestHandleOperationsUseBoundOwnerResources(t *testing.T) {
 		t.Fatalf("unexpected Unified API locals: %#v, %v", locals, err)
 	}
 
-	variables, err := debug.Variables(testClientContext(t), debugger.ValueReference(1))
+	variables, err := debug.Variables(testClientContext(t), debugger.ValueReference(1), debugger.VariablePage{})
 	if err != nil || len(variables) != 1 || variables[0].Value.Display != "2" {
 		t.Fatalf("unexpected Unified API variables: %#v, %v", variables, err)
 	}

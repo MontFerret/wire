@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/MontFerret/api"
+	"github.com/MontFerret/api/debugger"
 	wiredebugger "github.com/MontFerret/wire/pkg/debugger"
 	"github.com/MontFerret/wire/pkg/failure"
 )
@@ -77,4 +78,28 @@ func portableDebugError(err error, category failure.Category) error {
 	}
 
 	return value
+}
+
+// Inspection snapshots leave the operation lock before protobuf conversion.
+func cloneDebugValue(value debugger.Value) debugger.Value {
+	if value.IndexedCount != nil {
+		count := *value.IndexedCount
+		value.IndexedCount = &count
+	}
+
+	if value.NamedCount != nil {
+		count := *value.NamedCount
+		value.NamedCount = &count
+	}
+
+	return value
+}
+
+func cloneDebugVariables(values []debugger.Variable) []debugger.Variable {
+	result := append([]debugger.Variable(nil), values...)
+	for i := range result {
+		result[i].Value = cloneDebugValue(result[i].Value)
+	}
+
+	return result
 }

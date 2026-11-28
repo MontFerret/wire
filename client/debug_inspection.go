@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"math"
+	"unicode/utf8"
+
+	"google.golang.org/protobuf/proto"
 
 	"github.com/MontFerret/api/debugger"
 	"github.com/MontFerret/api/source"
@@ -153,22 +156,35 @@ func (d *debugSessionHandle) FrameLocals(ctx context.Context, frameIndex int) ([
 	return result, nil
 }
 
-// Variables expands a non-zero debug value reference. References become stale
-// after every resume.
-func (d *debugSessionHandle) Variables(ctx context.Context, reference debugger.ValueReference) ([]debugger.Variable, error) {
+// Variables requests one bounded page in the current stop. A short page ends the selected view.
+func (d *debugSessionHandle) Variables(ctx context.Context, reference debugger.ValueReference, page debugger.VariablePage) ([]debugger.Variable, error) {
 	if err := d.checkOpen(); err != nil {
 		return nil, err
 	}
 
-	if reference <= 0 {
-		return nil, errors.New("value reference must be positive")
+	if err := runtimeContextError(ctx); err != nil {
+		return nil, err
+	}
+
+	page, err := page.Normalize()
+	if err != nil {
+		return nil, err
+	}
+
+	if !reference.Valid() {
+		return nil, debugger.ErrInvalidValueReference
 	}
 
 	response, err := d.client.debugClient.Variables(ctx, &wirev1.VariablesRequest{
 		ConnectionId: d.client.connectionProto(), DebugSessionId: &wirev1.DebugSessionId{Value: d.id}, Reference: uint64(reference),
+		Page: &wirev1.VariablePage{Filter: string(page.Filter), Start: page.Start, Count: page.Count},
 	})
 	if err != nil {
 		return nil, decodeError(err)
+	}
+
+	if response == nil || int64(len(response.GetVariables())) > page.Count {
+		return nil, invalidDebuggerResponse("invalid variable page length")
 	}
 
 	result := make([]debugger.Variable, len(response.GetVariables()))
@@ -179,6 +195,10 @@ func (d *debugSessionHandle) Variables(ctx context.Context, reference debugger.V
 		}
 
 		result[i] = converted
+	}
+
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 
 	return result, nil
@@ -312,12 +332,33 @@ func convertDebugValue(value *wirev1.DebugValue) (debugger.Value, error) {
 		return debugger.Value{}, err
 	}
 
-	return debugger.Value{Type: value.GetType(), Display: value.GetDisplay(), Reference: reference}, nil
+	if !utf8.ValidString(value.GetType()) || !utf8.ValidString(value.GetDisplay()) {
+		return debugger.Value{}, invalidDebuggerResponse("invalid UTF-8 in debug value")
+	}
+
+	if value.GetIndexedCount() < 0 || value.GetNamedCount() < 0 {
+		return debugger.Value{}, invalidDebuggerResponse("negative child count")
+	}
+
+	result := debugger.Value{Type: value.GetType(), Display: value.GetDisplay(), Reference: reference}
+	if value.IndexedCount != nil {
+		result.IndexedCount = proto.Int64(value.GetIndexedCount())
+	}
+
+	if value.NamedCount != nil {
+		result.NamedCount = proto.Int64(value.GetNamedCount())
+	}
+
+	return result, nil
 }
 
 func convertVariable(value *wirev1.Variable) (debugger.Variable, error) {
 	if value == nil {
 		return debugger.Variable{}, invalidDebuggerResponse("variable is missing")
+	}
+
+	if !utf8.ValidString(value.GetName()) {
+		return debugger.Variable{}, invalidDebuggerResponse("invalid UTF-8 in variable name")
 	}
 
 	converted, err := convertDebugValue(value.GetValue())
