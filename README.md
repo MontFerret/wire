@@ -316,6 +316,9 @@ does not synthesize intermediate output from logs.
 
 ## Development
 
+Use the [local verification guide](docs/development.md#verification) to choose checks and
+[REVIEW.md](REVIEW.md) to review and report the change.
+
 ```sh
 make fmt              # format handwritten Go
 make check-fmt        # verify formatting without changing files
