@@ -292,6 +292,51 @@ must close those descendants. Failed startup and final release attempt bounded
 logical cleanup before owned channel closure, even when cleanup fails. Detached
 rollback may add time after the startup deadline.
 
+### Private Unix sockets and custom listeners
+
+Use `Serve` when your application creates the listener. For a private Unix
+socket, create it with `net.Listen("unix", socketPath)` and restrict access
+with directory and socket permissions. Pass that listener and your configured
+runtime to the serving function.
+
+```go
+func serveListener(ctx context.Context, runtime api.Runtime, listener net.Listener) error {
+	host, err := server.New(runtime)
+	if err != nil {
+		return err
+	}
+
+	serveErr := host.Serve(ctx, listener)
+
+	return errors.Join(serveErr, host.Shutdown(context.Background()))
+}
+```
+
+gRPC closes an accepted listener when serving returns. The caller still owns
+a listener rejected before serving and closes the runtime after Wire cleanup
+settles. Use a shutdown context with the budget your application requires.
+See the [serving lifecycle](architecture.md#public-serving-lifecycle) for
+deadline and cleanup behavior.
+
+For the matching private-socket client, configure a gRPC channel and pass it to
+`client.From` as in the previous example. This dialer uses a plaintext channel
+and relies on local socket permissions for access control.
+
+```go
+conn, err := grpc.NewClient(
+	"passthrough:///ferret-wire",
+	grpc.WithTransportCredentials(insecure.NewCredentials()),
+	grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
+		return new(net.Dialer).DialContext(ctx, "unix", "/var/run/my-app/ferret-wire.sock")
+	}),
+)
+```
+
+The caller closes the channel after closing its remote runtimes. Other
+transports, such as Windows named pipes, also use a caller-supplied listener
+and gRPC dialer. `Run` serves TCP. Both `Run` and `Serve` use the credentials
+configured in `server.New`.
+
 ## Option validation
 
 `server.New` and `Server.Run` apply every non-nil option once in registration order, collecting
