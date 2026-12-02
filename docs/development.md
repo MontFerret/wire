@@ -284,16 +284,6 @@ make test-ferret-race
 make build
 ```
 
-`make fmt`, `make check-fmt`, and `make lint` automatically install the pinned
-golangci-lint binary when absent; `make install-lint` is optional. First use needs
-download access, curl, and a POSIX shell. Lint covers handwritten code and tests,
-including exported declaration comments, error handling, and the type and
-spacing rules above. Formatting uses gofmt and goimports; generated and vendor
-code are excluded. Keep suppressions specific, explained, and effective, and
-preserve intentional error and panic identities. See the
-[development instructions](../README.md#development) for the rule list and
-suppression guidance.
-
 Use the relevant subset for narrow iteration, then broaden according to risk.
 `make generate` is required when generator inputs change.
 
@@ -302,6 +292,26 @@ other. Root `./...` commands exclude the nested module. Its explicit test/tidy
 targets use `GOWORK=off`; formatting, lint, and vet cover both modules. Keep
 released native Ferret dependencies inside that module. See the
 [native suite guide](../test/ferret/README.md) for pins, ownership, and coverage.
+
+### Lint and formatting
+
+`make fmt`, `make check-fmt`, and `make lint` install the pinned,
+checksum-verified golangci-lint release under `bin/tools/golangci-lint/`
+when needed. First use needs download access, `curl`, and a POSIX shell
+such as Git Bash on Windows. `make install-lint` installs it explicitly.
+Tool selection follows the host platform, including during cross-compilation.
+
+The [lint configuration](../.golangci.yml) lists the active checks and formatters.
+Formatting uses `gofmt` and `goimports` and groups `github.com/MontFerret` imports.
+Formatting, format checks, lint, and vet cover handwritten code and tests in both
+modules. Generated and vendor code are excluded from lint and formatting.
+
+Fix findings at their source. An intentional contract may need a narrow
+suppression such as `//nolint:errorlint // Verify the original error is returned unchanged.`
+Name the linter, explain the reason, and keep intentional exact-error and
+panic-identity assertions. The existing capitalization exception applies to
+Staticcheck warnings for error literals that begin with the proper name
+“Wire.”
 
 ## Performance
 
